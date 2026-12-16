@@ -329,14 +329,14 @@ MANUAL_CONTRACT_ENTRIES = [
     },
     {
         "contractid": 57, "companyid": 37, "اسم المشروع": "نور هاندريل",
-        "تاريخ التعاقد": "2026-01-14", "قيمة التعاقد": 15962242.95,
-        "رابط نسخة العقد": "https://drive.google.com/file/d/1Kg9__Iiqf9itDa0frGHdAJlk_BCKx1qm/view?usp=drive_link",
+        "تاريخ التعاقد": "2026-04-29", "قيمة التعاقد": 15962242.95,
+        "رابط نسخة العقد": "https://drive.google.com/file/d/1xHGNSLdev9-E_Sbk7Y54pitjPZkDesZe/view?usp=drive_link",
         "قيمه التعاقد شامله الضريبه": "نعم", "الملاحظات": None, "company": None, "factoryname": "التجمع", "companyname": "الاتحاد المصري  الحاذق"
     },
     {
         "contractid": 57, "companyid": 37, "اسم المشروع": "نور الومنيوم",
         "تاريخ التعاقد": "2026-04-29", "قيمة التعاقد": 33965758.16,
-        "رابط نسخة العقد": None,
+        "رابط نسخة العقد": "https://drive.google.com/file/d/1sKGQk6M_fdNpNo9bbsoAjmy3_AxARlc0/view?usp=drive_link",
         "قيمه التعاقد شامله الضريبه": "نعم", "الملاحظات": None, "company": None, "factoryname": "التجمع", "companyname": "الاتحاد المصري  الحاذق"
     },
     {
