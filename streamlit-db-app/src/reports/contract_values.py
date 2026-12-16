@@ -262,9 +262,15 @@ def _link_anchor(value: object) -> str:
 # =============================================================================
 MANUAL_CONTRACT_ENTRIES = [
     {
-        "contractid": 52, "companyid": 12, "اسم المشروع": "variaton 01 فيلات مدينة نور",
+        "contractid": 52, "companyid": 12, "اسم المشروع": "variaton 01 فيلات مدينة نور -V4",
         "تاريخ التعاقد": "2026-04-30", "قيمة التعاقد": 7703458,
         "رابط نسخة العقد": "https://drive.google.com/file/d/1ph_pGd4-D7IaM-CMGE4y1g3VJivX6i2o/view?usp=drive_link",
+        "قيمه التعاقد شامله الضريبه": "نعم", "الملاحظات": None, "company": None, "factoryname": "بدر", "companyname": "اتريم"
+    },
+    {
+        "contractid": 52, "companyid": 12, "اسم المشروع": "variaton 02 فيلات مدينة نور -V4",
+        "تاريخ التعاقد": "2026-11-30", "قيمة التعاقد": 9443304,
+        "رابط نسخة العقد": "https://drive.google.com/file/d/1tAFCrvSIToLQAMTPssuTDUc1WEd9uwNg/view?usp=drive_link",
         "قيمه التعاقد شامله الضريبه": "نعم", "الملاحظات": None, "company": None, "factoryname": "بدر", "companyname": "اتريم"
     },
     {
@@ -365,7 +371,7 @@ MANUAL_CONTRACT_ENTRIES = [
     },
     {
         "contractid": 67, "companyid": 12, "اسم المشروع": "VO1 فيلات نور الالمونيومV3",
-        "تاريخ التعاقد": "2026-09-03", "قيمة التعاقد": 22148157.11,
+        "تاريخ التعاقد": "2026-09-03", "قيمة التعاقد": 282150,
         "رابط نسخة العقد": "https://drive.google.com/file/d/1RMlsRBw369jt1Kag4yY4wfSFdvJLacF5/view?usp=drive_link",
         "قيمه التعاقد شامله الضريبه": "نعم", "الملاحظات": None, "company": None, "factoryname": "بدر", "companyname": "اتريم"
     },
