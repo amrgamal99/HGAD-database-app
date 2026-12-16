@@ -358,15 +358,15 @@ MANUAL_CONTRACT_ENTRIES = [
         "قيمه التعاقد شامله الضريبه": "لا", "الملاحظات": None, "company": None, "factoryname": "التجمع", "companyname": "GRID"
     },
     {
-        "contractid": 44, "companyid": 12, "اسم المشروع": "ميفيدا جاردن",
-        "تاريخ التعاقد": "2026-01-22", "قيمة التعاقد": 34415689.50,
-        "رابط نسخة العقد": "https://drive.google.com/file/d/1HnfVeJaILScGmvPFT9HIvUcJELnSF9So/view?usp=drive_link",
-        "قيمه التعاقد شامله الضريبه": "نعم", "الملاحظات": None, "company": None, "factoryname": "بدر", "companyname": "اتريم"
-    },
-    {
         "contractid": 44, "companyid": 12, "اسم المشروع": "VO1 ميفيدا جاردن",
         "تاريخ التعاقد": "2026-08-11", "قيمة التعاقد": 37114316.60,
         "رابط نسخة العقد": "https://drive.google.com/file/d/1Mwjro2QLUCNRImkQIC-vgooO-w5qRxmk/view?usp=drive_link",
+        "قيمه التعاقد شامله الضريبه": "نعم", "الملاحظات": None, "company": None, "factoryname": "بدر", "companyname": "اتريم"
+    },
+    {
+        "contractid": 67, "companyid": 12, "اسم المشروع": "VO1 فيلات نور الالمونيومV3",
+        "تاريخ التعاقد": "2026-09-03", "قيمة التعاقد": 22148157.11,
+        "رابط نسخة العقد": "https://drive.google.com/file/d/1RMlsRBw369jt1Kag4yY4wfSFdvJLacF5/view?usp=drive_link",
         "قيمه التعاقد شامله الضريبه": "نعم", "الملاحظات": None, "company": None, "factoryname": "بدر", "companyname": "اتريم"
     },
 ]
