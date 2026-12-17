@@ -28,7 +28,6 @@ SUMMARY_MONEY_COLUMNS: tuple[str, ...] = (
     "قيمة التعاقد",
     "حجم الاعمال المنفذة",
     "التحصيلات",
-    "فجوة التحصيل عن الأعمال",
     "المستحق صرفه",
     "الدفعه المقدمه",
     "المتبقي من دفعات المقدمه",
@@ -42,7 +41,6 @@ SUMMARY_MONEY_COLUMNS: tuple[str, ...] = (
     "مواد اوليه 2026",
     "مقاولين باطن",
     "مقاولين باطن 2026",
-    "إجمالي التكاليف المباشرة",
     "مصروفات تامينات اجتماعية",
     "مصروفات تامينات اجتماعية 2026",
     "المستحق صرفه من تامينات اجتماعيه",
@@ -50,28 +48,9 @@ SUMMARY_MONEY_COLUMNS: tuple[str, ...] = (
 
 SUMMARY_PCT_COLUMNS: tuple[str, ...] = (
     "نسبة الاعمال المنفذة",
-    "نسبة التنفيذ المرجحة %",
-    "نسبة التحصيل %",
     "نسبة الاعمال المنفذة 2026",
     "نسبة الاعمال المنفذة الفعليه 2026",
-    "نسبة التكاليف المباشرة %",
 )
-
-LINK_COLUMNS: tuple[str, ...] = (
-    "رابط نسخة العقد",
-    "رابط نسخة المستخلص",
-    "رابط نسخة الشيك",
-    "رابط نسخة الضمان",
-    "رابط شهادة تامينات",
-)
-
-LINK_LABELS: dict[str, str] = {
-    "رابط نسخة العقد": "فتح العقد",
-    "رابط نسخة المستخلص": "فتح المستخلص",
-    "رابط نسخة الشيك": "فتح الشيك",
-    "رابط نسخة الضمان": "فتح الضمان",
-    "رابط شهادة تامينات": "فتح الشهادة",
-}
 
 PROJECT_DETAIL_COLUMNS: list[str] = [
     "اسم المصنع",
@@ -82,8 +61,6 @@ PROJECT_DETAIL_COLUMNS: list[str] = [
     "حجم الاعمال المنفذة",
     "نسبة الاعمال المنفذة",
     "التحصيلات",
-    "نسبة التحصيل %",
-    "فجوة التحصيل عن الأعمال",
     "المستحق صرفه",
     "الدفعه المقدمه",
     "المتبقي من دفعات المقدمه",
@@ -99,26 +76,18 @@ PROJECT_DETAIL_COLUMNS: list[str] = [
     "مواد اوليه 2026",
     "مقاولين باطن",
     "مقاولين باطن 2026",
-    "إجمالي التكاليف المباشرة",
-    "نسبة التكاليف المباشرة %",
     "مصروفات تامينات اجتماعية",
     "مصروفات تامينات اجتماعية 2026",
     "المستحق صرفه من تامينات اجتماعيه",
-    *LINK_COLUMNS,
 ]
 
 COMPANY_SUMMARY_COLUMNS: list[str] = [
     "اسم المصنع",
     "اسم الشركة",
     "عدد المشاريع",
-    "أكبر مشروع",
-    "آخر تعديل",
     "قيمة التعاقد",
     "حجم الاعمال المنفذة",
-    "نسبة التنفيذ المرجحة %",
     "التحصيلات",
-    "نسبة التحصيل %",
-    "فجوة التحصيل عن الأعمال",
     "المستحق صرفه",
     "الدفعه المقدمه",
     "المتبقي من دفعات المقدمه",
@@ -132,8 +101,6 @@ COMPANY_SUMMARY_COLUMNS: list[str] = [
     "مواد اوليه 2026",
     "مقاولين باطن",
     "مقاولين باطن 2026",
-    "إجمالي التكاليف المباشرة",
-    "نسبة التكاليف المباشرة %",
     "مصروفات تامينات اجتماعية",
     "مصروفات تامينات اجتماعية 2026",
     "المستحق صرفه من تامينات اجتماعيه",
@@ -146,10 +113,7 @@ FACTORY_SUMMARY_COLUMNS: list[str] = [
     "أكبر بند موردين",
     "قيمة التعاقد",
     "حجم الاعمال المنفذة",
-    "نسبة التنفيذ المرجحة %",
     "التحصيلات",
-    "نسبة التحصيل %",
-    "فجوة التحصيل عن الأعمال",
     "المستحق صرفه",
     "الدفعه المقدمه",
     "المتبقي من دفعات المقدمه",
@@ -163,8 +127,6 @@ FACTORY_SUMMARY_COLUMNS: list[str] = [
     "مواد اوليه 2026",
     "مقاولين باطن",
     "مقاولين باطن 2026",
-    "إجمالي التكاليف المباشرة",
-    "نسبة التكاليف المباشرة %",
     "مصروفات تامينات اجتماعية",
     "مصروفات تامينات اجتماعية 2026",
     "المستحق صرفه من تامينات اجتماعيه",
@@ -196,11 +158,6 @@ def _clean_factory(val: Any) -> str:
     return _clean_text(val, UNASSIGNED_FACTORY_LABEL)
 
 
-def _clean_url(val: Any) -> Optional[str]:
-    text = _clean_text(val, "")
-    return text if text.lower().startswith(("http://", "https://")) else None
-
-
 def _format_iso_date(val: Any) -> str:
     if val is None or (isinstance(val, float) and pd.isna(val)):
         return ""
@@ -228,45 +185,10 @@ def _safe_diff(a: Optional[float], b: Optional[float]) -> Optional[float]:
     return float(a - b)
 
 
-def _safe_direct_cost(mat_val: Optional[float], sub_val: Optional[float]) -> Optional[float]:
-    if mat_val is None and sub_val is None:
-        return None
-    return float((mat_val or 0.0) + (sub_val or 0.0))
-
-
 def _safe_ratio_pct(numerator: Optional[float], denominator: Optional[float]) -> Optional[float]:
     if numerator is None or denominator is None or denominator <= 0:
         return None
     return float((numerator / denominator) * 100.0)
-
-
-def _latest_link_map(
-    df: Optional[pd.DataFrame],
-    link_candidates: tuple[str, ...],
-    date_col: Optional[str] = None,
-) -> dict[Any, str]:
-    """Return latest valid http/https link per contractid."""
-    if df is None or df.empty or "contractid" not in df.columns:
-        return {}
-
-    link_col = next((c for c in link_candidates if c in df.columns), None)
-    if not link_col:
-        return {}
-
-    work = df.copy()
-    work["_clean_url"] = work[link_col].map(_clean_url)
-    work = work[work["contractid"].notna() & work["_clean_url"].notna()].copy()
-    if work.empty:
-        return {}
-
-    if date_col and date_col in work.columns:
-        work["_dt"] = pd.to_datetime(work[date_col], errors="coerce")
-        work = work.sort_values("_dt", ascending=True, na_position="first")
-
-    out: dict[Any, str] = {}
-    for _, row in work.iterrows():
-        out[row["contractid"]] = str(row["_clean_url"])
-    return out
 
 
 def _build_context_lookups(
@@ -283,7 +205,6 @@ def _build_context_lookups(
                 "companyid": cid,
                 "اسم الشركة": _clean_text(row.get("companyname"), "غير محدد"),
                 "اسم المصنع": _clean_factory(row.get("factoryname")),
-                "آخر تعديل": _format_iso_date(row.get("اخر تعديل") or row.get("آخر تعديل")),
             }
 
     contract_id_map: dict[Any, dict[str, Any]] = {}
@@ -304,8 +225,6 @@ def _build_context_lookups(
                 "اسم المشروع": proj_name or "غير محدد",
                 "تاريخ التعاقد": _format_iso_date(row.get("تاريخ التعاقد")),
                 "قيمة التعاقد": _safe_float(row.get("قيمة التعاقد")),
-                "رابط نسخة العقد": _clean_url(row.get("رابط نسخة العقد")),
-                "آخر تعديل": comp_info.get("آخر تعديل", ""),
             }
             if pd.notna(ctid):
                 contract_id_map[ctid] = entry
@@ -340,7 +259,7 @@ def build_projects_summary_df(
     project_name: Optional[str] = None,
     only_2026_active: bool = False,
 ) -> pd.DataFrame:
-    """Build project-level executive summary from v_contract_summary + contract/company context & links."""
+    """Build project-level executive summary from v_contract_summary + contract/company context."""
     summary_raw = raw_data.get("contract_summary", pd.DataFrame())
     if summary_raw is None or summary_raw.empty:
         return pd.DataFrame(columns=PROJECT_DETAIL_COLUMNS)
@@ -348,27 +267,6 @@ def build_projects_summary_df(
     companies_df = raw_data.get("companies", pd.DataFrame())
     contracts_df = raw_data.get("contracts", pd.DataFrame())
     company_map, contract_id_map, project_name_map = _build_context_lookups(companies_df, contracts_df)
-
-    inv_links = _latest_link_map(
-        raw_data.get("invoices"),
-        ("رابط نسخة المستخلص", "رابط نسخة مستخلص", "رابط المستخلص", "رابط invoice"),
-        date_col="تاريخ إصدار المستخلص",
-    )
-    chk_links = _latest_link_map(
-        raw_data.get("checks"),
-        ("رابط نسخة الشيك", "رابط الشيك"),
-        date_col="تاريخ الشيك",
-    )
-    gr_links = _latest_link_map(
-        raw_data.get("guarantees"),
-        ("رابط نسخة الضمان",),
-        date_col="تاريخ إصدار الضمان",
-    )
-    si_links = _latest_link_map(
-        raw_data.get("certificates"),
-        ("رابط شهادة تامينات",),
-        date_col="تاريخ الإصدار",
-    )
 
     rows: list[dict[str, Any]] = []
     for _, src in summary_raw.iterrows():
@@ -379,7 +277,6 @@ def build_projects_summary_df(
         ctx = contract_id_map.get(ctid) if pd.notna(ctid) else None
         if ctx is None and proj_key and proj_key in project_name_map:
             ctx = project_name_map[proj_key]
-        resolved_ctid = ctid if pd.notna(ctid) else (ctx.get("contractid") if ctx else None)
         resolved_cid = cid if pd.notna(cid) else (ctx.get("companyid") if ctx else None)
         comp_ctx = company_map.get(resolved_cid, {}) if pd.notna(resolved_cid) else {}
 
@@ -398,7 +295,6 @@ def build_projects_summary_df(
         )
         proj = proj_key or (ctx.get("اسم المشروع") if ctx else "غير محدد")
         contract_date = _format_iso_date(src.get("تاريخ التعاقد")) or (ctx.get("تاريخ التعاقد", "") if ctx else "")
-        last_edit = (ctx.get("آخر تعديل") if ctx else "") or comp_ctx.get("آخر تعديل", "")
 
         contract_val = _safe_float(src.get("قيمة التعاقد"))
         if contract_val is None and ctx is not None:
@@ -410,9 +306,6 @@ def build_projects_summary_df(
             exec_pct = _safe_ratio_pct(exec_val, contract_val)
 
         coll_val = _safe_float(src.get("التحصيلات"))
-        coll_gap = _safe_diff(exec_val, coll_val)
-        coll_pct = _safe_ratio_pct(coll_val, exec_val)
-
         due_val = _safe_float(src.get("المستحق صرفه"))
         adv_val = _safe_float(src.get("الدفعه المقدمه"))
         adv_rem = _safe_float(src.get("المتبقي من دفعات المقدمه"))
@@ -437,31 +330,20 @@ def build_projects_summary_df(
         mat_26 = _safe_float(src.get("مواد اوليه 2026"))
         sub_val = _safe_float(src.get("مقاولين باطن"))
         sub_26 = _safe_float(src.get("مقاولين باطن 2026"))
-        direct_cost = _safe_direct_cost(mat_val, sub_val)
-        direct_cost_pct = _safe_ratio_pct(direct_cost, exec_val)
 
         si_exp = _safe_float(src.get("مصروفات تامينات اجتماعية"))
         si_exp_26 = _safe_float(src.get("مصروفات تامينات اجتماعية 2026"))
         si_due = _safe_float(src.get("المستحق صرفه من تامينات اجتماعيه"))
-
-        contract_link = _clean_url(src.get("رابط نسخة العقد")) or (ctx.get("رابط نسخة العقد") if ctx else None)
-        inv_link = _clean_url(src.get("رابط نسخة المستخلص")) or (inv_links.get(resolved_ctid) if pd.notna(resolved_ctid) else None)
-        chk_link = _clean_url(src.get("رابط نسخة الشيك")) or (chk_links.get(resolved_ctid) if pd.notna(resolved_ctid) else None)
-        gr_link = _clean_url(src.get("رابط نسخة الضمان")) or (gr_links.get(resolved_ctid) if pd.notna(resolved_ctid) else None)
-        si_link = _clean_url(src.get("رابط شهادة تامينات")) or (si_links.get(resolved_ctid) if pd.notna(resolved_ctid) else None)
 
         row_dict: dict[str, Any] = {
             "اسم المصنع": fac,
             "اسم الشركة": comp,
             "اسم المشروع": proj,
             "تاريخ التعاقد": contract_date,
-            "_last_edit": last_edit,
             "قيمة التعاقد": contract_val,
             "حجم الاعمال المنفذة": exec_val,
             "نسبة الاعمال المنفذة": exec_pct,
             "التحصيلات": coll_val,
-            "نسبة التحصيل %": coll_pct,
-            "فجوة التحصيل عن الأعمال": coll_gap,
             "المستحق صرفه": due_val,
             "الدفعه المقدمه": adv_val,
             "المتبقي من دفعات المقدمه": adv_rem,
@@ -477,20 +359,13 @@ def build_projects_summary_df(
             "مواد اوليه 2026": mat_26,
             "مقاولين باطن": sub_val,
             "مقاولين باطن 2026": sub_26,
-            "إجمالي التكاليف المباشرة": direct_cost,
-            "نسبة التكاليف المباشرة %": direct_cost_pct,
             "مصروفات تامينات اجتماعية": si_exp,
             "مصروفات تامينات اجتماعية 2026": si_exp_26,
             "المستحق صرفه من تامينات اجتماعيه": si_due,
-            "رابط نسخة العقد": contract_link,
-            "رابط نسخة المستخلص": inv_link,
-            "رابط نسخة الشيك": chk_link,
-            "رابط نسخة الضمان": gr_link,
-            "رابط شهادة تامينات": si_link,
         }
         rows.append(row_dict)
 
-    out = pd.DataFrame(rows)
+    out = pd.DataFrame(rows, columns=PROJECT_DETAIL_COLUMNS)
     if out.empty:
         return pd.DataFrame(columns=PROJECT_DETAIL_COLUMNS)
 
@@ -519,12 +394,11 @@ def build_projects_summary_df(
 
 
 def _rollup_group_metrics(grp: pd.DataFrame) -> dict[str, Any]:
-    """Aggregate money metrics with min_count=1 and compute weighted percentages (never summing %)."""
+    """Aggregate money metrics with min_count=1 and compute weighted 2026 percentages (never summing %)."""
     rollup_money_cols = (
         "قيمة التعاقد",
         "حجم الاعمال المنفذة",
         "التحصيلات",
-        "فجوة التحصيل عن الأعمال",
         "المستحق صرفه",
         "الدفعه المقدمه",
         "المتبقي من دفعات المقدمه",
@@ -536,7 +410,6 @@ def _rollup_group_metrics(grp: pd.DataFrame) -> dict[str, Any]:
         "مواد اوليه 2026",
         "مقاولين باطن",
         "مقاولين باطن 2026",
-        "إجمالي التكاليف المباشرة",
         "مصروفات تامينات اجتماعية",
         "مصروفات تامينات اجتماعية 2026",
         "المستحق صرفه من تامينات اجتماعيه",
@@ -546,24 +419,13 @@ def _rollup_group_metrics(grp: pd.DataFrame) -> dict[str, Any]:
         for col in rollup_money_cols
     }
     c_val = res["قيمة التعاقد"]
-    ex_val = res["حجم الاعمال المنفذة"]
-    coll_val = res["التحصيلات"]
-    direct_val = res["إجمالي التكاليف المباشرة"]
-
-    # Recompute exact net collection gap at aggregate level when both exist, else keep _safe_sum
-    if ex_val is not None and coll_val is not None:
-        res["فجوة التحصيل عن الأعمال"] = float(ex_val - coll_val)
-
-    res["نسبة التنفيذ المرجحة %"] = _safe_ratio_pct(ex_val, c_val)
     res["نسبة الاعمال المنفذة 2026"] = _safe_ratio_pct(res["حجم الاعمال المنفذة 2026"], c_val)
     res["نسبة الاعمال المنفذة الفعليه 2026"] = _safe_ratio_pct(res["حجم الاعمال المنفذة الفعليه 2026"], c_val)
-    res["نسبة التحصيل %"] = _safe_ratio_pct(coll_val, ex_val)
-    res["نسبة التكاليف المباشرة %"] = _safe_ratio_pct(direct_val, ex_val)
     return res
 
 
 def build_companies_summary_df(projects_df: pd.DataFrame) -> pd.DataFrame:
-    """Aggregate project summary metrics by (factory, company) with weighted ratios."""
+    """Aggregate project summary metrics by (factory, company) with weighted 2026 ratios."""
     if projects_df is None or projects_df.empty:
         return pd.DataFrame(columns=COMPANY_SUMMARY_COLUMNS)
 
@@ -571,27 +433,10 @@ def build_companies_summary_df(projects_df: pd.DataFrame) -> pd.DataFrame:
     for (fac, comp), grp in projects_df.groupby(["اسم المصنع", "اسم الشركة"], dropna=False, sort=False):
         metrics = _rollup_group_metrics(grp)
         proj_cnt = int(grp["اسم المشروع"].nunique())
-
-        valid_val = grp[grp["قيمة التعاقد"].notna()] if "قيمة التعاقد" in grp.columns else pd.DataFrame()
-        if not valid_val.empty:
-            top_idx = valid_val["قيمة التعاقد"].idxmax()
-            largest_project = str(valid_val.loc[top_idx, "اسم المشروع"])
-        else:
-            largest_project = str(grp["اسم المشروع"].iloc[0])
-
-        last_edits = [
-            str(v).strip()
-            for v in grp.get("_last_edit", pd.Series(dtype=object)).tolist()
-            if v and str(v).strip()
-        ]
-        latest_edit = max(last_edits) if last_edits else ""
-
         row = {
             "اسم المصنع": fac,
             "اسم الشركة": comp,
             "عدد المشاريع": proj_cnt,
-            "أكبر مشروع": largest_project,
-            "آخر تعديل": latest_edit,
             **metrics,
         }
         rows.append(row)
@@ -752,9 +597,7 @@ def compute_executive_kpis(
             "projects_count": 0,
             "contract_value": None,
             "executed_value": None,
-            "execution_pct": None,
             "collections": None,
-            "collection_pct": None,
             "amount_due": None,
             "remaining_advance": None,
         }
@@ -768,77 +611,10 @@ def compute_executive_kpis(
         "projects_count": int(len(projects_df)),
         "contract_value": contract_val,
         "executed_value": executed_val,
-        "execution_pct": _safe_ratio_pct(executed_val, contract_val),
         "collections": collections_val,
-        "collection_pct": _safe_ratio_pct(collections_val, executed_val),
         "amount_due": _safe_sum(projects_df["المستحق صرفه"]),
         "remaining_advance": _safe_sum(projects_df["المتبقي من دفعات المقدمه"]),
     }
-
-
-def compute_project_insight_flags(projects_df: pd.DataFrame) -> list[dict[str, str]]:
-    """Derive executive highlight cards strictly from existing v_contract_summary fields."""
-    if projects_df is None or projects_df.empty:
-        return []
-
-    flags: list[dict[str, str]] = []
-
-    if "فجوة التحصيل عن الأعمال" in projects_df.columns:
-        pos_gaps = projects_df[projects_df["فجوة التحصيل عن الأعمال"].notna() & (projects_df["فجوة التحصيل عن الأعمال"] > 0)]
-        if not pos_gaps.empty:
-            r = pos_gaps.loc[pos_gaps["فجوة التحصيل عن الأعمال"].idxmax()]
-            flags.append(
-                {
-                    "title": "أكبر فجوة تحصيل عن الأعمال",
-                    "project": f"{r['اسم الشركة']} — {r['اسم المشروع']}",
-                    "value": f"{float(r['فجوة التحصيل عن الأعمال']):,.2f}",
-                    "sub": f"التحصيلات {float(r['التحصيلات']):,.0f} من أعمال {float(r['حجم الاعمال المنفذة']):,.0f}",
-                }
-            )
-
-    if "المتبقي من دفعات المقدمه" in projects_df.columns:
-        advs = projects_df[projects_df["المتبقي من دفعات المقدمه"].notna() & (projects_df["المتبقي من دفعات المقدمه"] > 0)]
-        if not advs.empty:
-            r = advs.loc[advs["المتبقي من دفعات المقدمه"].idxmax()]
-            flags.append(
-                {
-                    "title": "أعلى متبقي دفعة مقدمة",
-                    "project": f"{r['اسم الشركة']} — {r['اسم المشروع']}",
-                    "value": f"{float(r['المتبقي من دفعات المقدمه']):,.2f}",
-                    "sub": f"مصنع: {r['اسم المصنع']}",
-                }
-            )
-
-    if "فارق الأعمال 2026 (فعلي - محاسبي)" in projects_df.columns:
-        vars_26 = projects_df[projects_df["فارق الأعمال 2026 (فعلي - محاسبي)"].notna()].copy()
-        vars_26 = vars_26[vars_26["فارق الأعمال 2026 (فعلي - محاسبي)"].abs() > 0]
-        if not vars_26.empty:
-            idx = vars_26["فارق الأعمال 2026 (فعلي - محاسبي)"].abs().idxmax()
-            r = vars_26.loc[idx]
-            diff = float(r["فارق الأعمال 2026 (فعلي - محاسبي)"])
-            flags.append(
-                {
-                    "title": "أبرز فارق 2026 (فعلي vs محاسبي)",
-                    "project": f"{r['اسم الشركة']} — {r['اسم المشروع']}",
-                    "value": f"{diff:+,.2f}",
-                    "sub": f"فعلي {float(r['حجم الاعمال المنفذة الفعليه 2026']):,.0f} | محاسبي {float(r['حجم الاعمال المنفذة 2026']):,.0f}",
-                }
-            )
-
-    if "نسبة التكاليف المباشرة %" in projects_df.columns:
-        costs = projects_df[projects_df["نسبة التكاليف المباشرة %"].notna()]
-        if not costs.empty:
-            r = costs.loc[costs["نسبة التكاليف المباشرة %"].idxmax()]
-            flags.append(
-                {
-                    "title": "أعلى نسبة تكاليف مباشرة / الأعمال",
-                    "project": f"{r['اسم الشركة']} — {r['اسم المشروع']}",
-                    "value": f"{float(r['نسبة التكاليف المباشرة %']):.1f}%",
-                    "sub": f"مواد + مقاولين باطن: {float(r['إجمالي التكاليف المباشرة']):,.0f}",
-                }
-            )
-
-    return flags
 
 
 def _write_exec_excel_sheet(
@@ -851,7 +627,7 @@ def _write_exec_excel_sheet(
         return
     from xlsxwriter.utility import xl_col_to_name
 
-    export_df = df.drop(columns=["_last_edit"], errors="ignore").copy()
+    export_df = df[[c for c in df.columns if "رابط" not in str(c) and c != "_last_edit"]].copy()
     wb = writer.book
     safe_sheet = sheet_name[:31]
     start_row = 3
@@ -882,7 +658,6 @@ def _write_exec_excel_sheet(
     pct_fmt = wb.add_format({"num_format": "0.00", "align": "center"})
     int_fmt = wb.add_format({"num_format": "#,##0", "align": "center"})
     text_fmt = wb.add_format({"align": "right"})
-    link_fmt = wb.add_format({"font_color": "#0563C1", "underline": 1, "align": "center"})
     total_lbl_fmt = wb.add_format({"bold": True, "bg_color": "#D9E1F2", "border": 1, "align": "right"})
     total_money_fmt = wb.add_format(
         {"bold": True, "bg_color": "#D9E1F2", "border": 1, "num_format": EXCEL_MONEY_FORMAT, "align": "center"}
@@ -911,20 +686,11 @@ def _write_exec_excel_sheet(
         is_pct = is_percentage_column(col_str)
         is_money = is_money_column(col_str) and not is_pct
         is_cnt = col_str in count_cols
-        is_link = col_str in LINK_LABELS
         max_len = len(col_str)
 
         for ri, val in enumerate(export_df.iloc[:, ci], start=start_row + 1):
             is_missing = val is None or (isinstance(val, float) and pd.isna(val)) or pd.isna(val)
-            if is_link:
-                url = _clean_url(val)
-                if not url:
-                    ws.write_blank(ri, ci, None, text_fmt)
-                else:
-                    lbl = LINK_LABELS[col_str]
-                    ws.write_url(ri, ci, url, link_fmt, string=lbl)
-                    max_len = max(max_len, len(lbl) + 2)
-            elif is_missing or (isinstance(val, str) and not val.strip()):
+            if is_missing or (isinstance(val, str) and not val.strip()):
                 ws.write_blank(
                     ri,
                     ci,
@@ -1064,43 +830,20 @@ def _inject_executive_css() -> None:
                 color: #94a3b8;
                 margin-top: 4px;
             }
-            .ex-flag-grid, .ex-spot-grid, .ex-fac-grid {
+            .ex-spot-grid, .ex-fac-grid {
                 display: grid;
                 grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
                 gap: 12px;
                 margin: 10px 0 18px 0;
                 direction: rtl;
             }
-            .ex-flag-card, .ex-spot-card, .ex-fac-card {
+            .ex-spot-card, .ex-fac-card {
                 background: linear-gradient(145deg, #0c1830 0%, #080f1d 100%);
                 border: 1px solid rgba(59, 130, 246, 0.32);
                 border-radius: 14px;
                 padding: 14px 16px;
                 box-shadow: 0 6px 18px rgba(3, 10, 24, 0.32);
                 text-align: right;
-            }
-            .ex-flag-card {
-                border-right: 4px solid #38bdf8;
-            }
-            .ex-flag-title {
-                font-size: 12px;
-                font-weight: 800;
-                color: #38bdf8;
-                margin-bottom: 5px;
-            }
-            .ex-flag-project {
-                font-size: 13.5px;
-                font-weight: 700;
-                color: #e2e8f0;
-                margin-bottom: 6px;
-            }
-            .ex-flag-val {
-                font-size: 18px;
-                font-weight: 800;
-                color: #f8fafc;
-                font-variant-numeric: tabular-nums;
-                direction: ltr;
-                text-align: left;
             }
             .ex-spot-top {
                 display: flex;
@@ -1132,18 +875,6 @@ def _inject_executive_css() -> None:
                 direction: ltr;
                 text-align: left;
                 margin: 4px 0 8px 0;
-            }
-            .ex-bar-track {
-                height: 7px;
-                border-radius: 999px;
-                background: rgba(148, 163, 184, 0.16);
-                overflow: hidden;
-                margin: 6px 0 10px 0;
-            }
-            .ex-bar-fill {
-                height: 100%;
-                border-radius: 999px;
-                background: linear-gradient(90deg, #2563eb 0%, #38bdf8 100%);
             }
             .ex-pair {
                 display: grid;
@@ -1191,7 +922,7 @@ def _inject_executive_css() -> None:
                 .ex-kpi-value {
                     font-size: 15px !important;
                 }
-                .ex-flag-grid, .ex-spot-grid, .ex-fac-grid {
+                .ex-spot-grid, .ex-fac-grid {
                     grid-template-columns: 1fr !important;
                 }
             }
@@ -1207,13 +938,6 @@ def _fmt_num(val: Any, suffix: str = "") -> str:
     if num is None:
         return "—"
     return f"{num:,.2f}{suffix}"
-
-
-def _fmt_pct(val: Any) -> str:
-    num = parse_numeric_scalar(val)
-    if num is None:
-        return "—"
-    return f"{num:.1f}%"
 
 
 def _segmented_level(options: list[str], format_map: dict[str, str], key: str) -> str:
@@ -1249,8 +973,8 @@ def _segmented_level(options: list[str], format_map: dict[str, str], key: str) -
 def _render_kpi_cards(kpis: dict[str, Any]) -> None:
     items = [
         ("إجمالي قيمة العقود", _fmt_num(kpis["contract_value"]), f"{kpis['projects_count']:,} مشروع"),
-        ("إجمالي الأعمال المنفذة", _fmt_num(kpis["executed_value"]), f"نسبة التنفيذ المرجحة: {_fmt_pct(kpis['execution_pct'])}"),
-        ("إجمالي التحصيلات", _fmt_num(kpis["collections"]), f"نسبة التحصيل: {_fmt_pct(kpis['collection_pct'])}"),
+        ("إجمالي الأعمال المنفذة", _fmt_num(kpis["executed_value"]), "إجمالي المنفذ بالمشاريع"),
+        ("إجمالي التحصيلات", _fmt_num(kpis["collections"]), "إجمالي المحصل من المشاريع"),
         ("المستحق صرفه", _fmt_num(kpis["amount_due"]), "إجمالي مستحق المشاريع"),
         ("المتبقي من الدفعات المقدمة", _fmt_num(kpis["remaining_advance"]), "رصيد الدفعات المقدمة"),
         ("التغطية التنظيمية", f"{kpis['companies_count']:,} شركة", f"{kpis['factories_count']:,} مصنع"),
@@ -1266,22 +990,6 @@ def _render_kpi_cards(kpis: dict[str, Any]) -> None:
     st.markdown(_flatten_html(f'<div class="ex-kpi-grid">{cards}</div>'), unsafe_allow_html=True)
 
 
-def _render_project_insight_flags(flags: list[dict[str, str]]) -> None:
-    if not flags:
-        return
-    st.markdown('<h3 class="hsec">💡 مؤشرات وتنبيهات المشاريع التنفيذية</h3>', unsafe_allow_html=True)
-    cards = "".join(
-        f'<div class="ex-flag-card">'
-        f'<div class="ex-flag-title">{html.escape(f["title"])}</div>'
-        f'<div class="ex-flag-project">{html.escape(f["project"])}</div>'
-        f'<div class="ex-flag-val">{html.escape(f["value"])}</div>'
-        f'<div class="ex-kpi-sub">{html.escape(f["sub"])}</div>'
-        f"</div>"
-        for f in flags
-    )
-    st.markdown(_flatten_html(f'<div class="ex-flag-grid">{cards}</div>'), unsafe_allow_html=True)
-
-
 def _render_company_spotlights(companies_df: pd.DataFrame) -> None:
     if companies_df.empty:
         return
@@ -1290,7 +998,6 @@ def _render_company_spotlights(companies_df: pd.DataFrame) -> None:
     def _build_cards(subset: pd.DataFrame) -> str:
         out: list[str] = []
         for _, r in subset.iterrows():
-            exec_pct = min(max(parse_numeric_scalar(r.get("نسبة التنفيذ المرجحة %")) or 0.0, 0.0), 100.0)
             out.append(
                 f'<div class="ex-spot-card">'
                 f'<div class="ex-spot-top">'
@@ -1298,17 +1005,16 @@ def _render_company_spotlights(companies_df: pd.DataFrame) -> None:
                 f'<span class="ex-pill">{html.escape(str(r["اسم المصنع"]))} • {int(r["عدد المشاريع"]):,} مشروع</span>'
                 f"</div>"
                 f'<div class="ex-spot-main">{html.escape(_fmt_num(r.get("قيمة التعاقد")))}</div>'
-                f'<div class="ex-bar-track"><div class="ex-bar-fill" style="width:{exec_pct:.1f}%"></div></div>'
                 f'<div class="ex-pair">'
-                f'<div class="ex-box"><div class="ex-box-lbl">الأعمال المنفذة ({html.escape(_fmt_pct(r.get("نسبة التنفيذ المرجحة %")))})</div>'
+                f'<div class="ex-box"><div class="ex-box-lbl">الأعمال المنفذة</div>'
                 f'<div class="ex-box-val">{html.escape(_fmt_num(r.get("حجم الاعمال المنفذة")))}</div></div>'
-                f'<div class="ex-box"><div class="ex-box-lbl">التحصيلات ({html.escape(_fmt_pct(r.get("نسبة التحصيل %")))})</div>'
+                f'<div class="ex-box"><div class="ex-box-lbl">التحصيلات</div>'
                 f'<div class="ex-box-val">{html.escape(_fmt_num(r.get("التحصيلات")))}</div></div>'
                 f"</div>"
                 f'<div class="ex-meta">'
-                f'<span>أكبر مشروع: {html.escape(str(r.get("أكبر مشروع") or "—"))}</span>'
+                f'<span>المستحق صرفه: {html.escape(_fmt_num(r.get("المستحق صرفه")))}</span>'
                 f'<span>أعمال 2026: {html.escape(_fmt_num(r.get("حجم الاعمال المنفذة 2026")))}</span>'
-                f'<span>آخر تعديل: {html.escape(str(r.get("آخر تعديل") or "—"))}</span>'
+                f'<span>المتبقي من الدفعات: {html.escape(_fmt_num(r.get("المتبقي من دفعات المقدمه")))}</span>'
                 f"</div>"
                 f"</div>"
             )
@@ -1326,7 +1032,6 @@ def _render_factory_snapshots(factories_df: pd.DataFrame) -> None:
     st.markdown('<h3 class="hsec">🏭 لقطة عمليات المصانع</h3>', unsafe_allow_html=True)
     cards: list[str] = []
     for _, r in factories_df.iterrows():
-        exec_pct = min(max(parse_numeric_scalar(r.get("نسبة التنفيذ المرجحة %")) or 0.0, 0.0), 100.0)
         mat = parse_numeric_scalar(r.get("مواد اوليه")) or 0.0
         sub = parse_numeric_scalar(r.get("مقاولين باطن")) or 0.0
         cost_total = mat + sub
@@ -1338,11 +1043,10 @@ def _render_factory_snapshots(factories_df: pd.DataFrame) -> None:
             f'<span class="ex-pill">{int(r["عدد الشركات"]):,} شركة • {int(r["عدد المشاريع"]):,} مشروع</span>'
             f"</div>"
             f'<div class="ex-spot-main">{html.escape(_fmt_num(r.get("قيمة التعاقد")))}</div>'
-            f'<div class="ex-bar-track"><div class="ex-bar-fill" style="width:{exec_pct:.1f}%"></div></div>'
             f'<div class="ex-pair">'
-            f'<div class="ex-box"><div class="ex-box-lbl">الأعمال المنفذة ({html.escape(_fmt_pct(r.get("نسبة التنفيذ المرجحة %")))})</div>'
+            f'<div class="ex-box"><div class="ex-box-lbl">الأعمال المنفذة</div>'
             f'<div class="ex-box-val">{html.escape(_fmt_num(r.get("حجم الاعمال المنفذة")))}</div></div>'
-            f'<div class="ex-box"><div class="ex-box-lbl">التحصيلات ({html.escape(_fmt_pct(r.get("نسبة التحصيل %")))})</div>'
+            f'<div class="ex-box"><div class="ex-box-lbl">التحصيلات</div>'
             f'<div class="ex-box-val">{html.escape(_fmt_num(r.get("التحصيلات")))}</div></div>'
             f'<div class="ex-box"><div class="ex-box-lbl">مواد أولية ({mat_share:.0f}%)</div>'
             f'<div class="ex-box-val">{html.escape(_fmt_num(r.get("مواد اوليه")))}</div></div>'
@@ -1362,9 +1066,7 @@ def _render_factory_snapshots(factories_df: pd.DataFrame) -> None:
 def _column_config_for_summary(df: pd.DataFrame) -> dict[str, Any]:
     cfg: dict[str, Any] = {}
     for col in df.columns:
-        if col in LINK_LABELS:
-            cfg[col] = st.column_config.LinkColumn(label=col, display_text=f"🔗 {LINK_LABELS[col]}")
-        elif is_percentage_column(col) and pd.api.types.is_numeric_dtype(df[col]):
+        if is_percentage_column(col) and pd.api.types.is_numeric_dtype(df[col]):
             cfg[col] = st.column_config.NumberColumn(label=col, format="%.2f%%", step=0.01)
     return cfg
 
@@ -1463,16 +1165,11 @@ def render_executive_summary_report(conn: Optional[Client]) -> None:
     )
 
     if level == "projects":
-        _render_project_insight_flags(compute_project_insight_flags(projects_df))
         st.markdown('<h3 class="hsec">📋 جدول ملخص المشاريع الكامل</h3>', unsafe_allow_html=True)
-        disp_projects = projects_df.drop(columns=["_last_edit"], errors="ignore")
-        # Keep only link columns that have at least one URL so the table stays clean
-        drop_empty_links = [c for c in LINK_COLUMNS if c in disp_projects.columns and disp_projects[c].isna().all()]
-        disp_projects = disp_projects.drop(columns=drop_empty_links, errors="ignore")
         render_selectable_dataframe(
-            disp_projects,
+            projects_df,
             key="ex_projects_summary_tbl",
-            column_config=_column_config_for_summary(disp_projects),
+            column_config=_column_config_for_summary(projects_df),
             hide_index=True,
         )
     elif level == "companies":

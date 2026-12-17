@@ -24,9 +24,25 @@ from reports.executive_summary import (
     build_factory_supplier_breakdown_df,
     build_projects_summary_df,
     compute_executive_kpis,
-    compute_project_insight_flags,
 )
 from utils.money_format import EXCEL_MONEY_FORMAT
+
+FORBIDDEN_COLUMNS: tuple[str, ...] = (
+    "إجمالي التكاليف المباشرة",
+    "نسبة التكاليف المباشرة %",
+    "فجوة التحصيل عن الأعمال",
+    "نسبة التحصيل %",
+    "آخر تعديل",
+    "أكبر مشروع",
+    "نسبة التنفيذ المرجحة %",
+)
+FORBIDDEN_TEXTS: tuple[str, ...] = (
+    *FORBIDDEN_COLUMNS,
+    "مؤشرات وتنبيهات المشاريع التنفيذية",
+    "نسبة التنفيذ المرجحة",
+    "نسبة التحصيل",
+    "رابط",
+)
 
 
 def _sample_executive_bundle() -> dict[str, pd.DataFrame]:
@@ -280,33 +296,27 @@ class TestExecutiveSummaryReport(unittest.TestCase):
         # Unassigned factory is preserved under explicit label rather than dropped
         self.assertIn(UNASSIGNED_FACTORY_LABEL, projects_df["اسم المصنع"].tolist())
 
-        # Check derived insights & direct cost calculations on CR 14 to 19
+        # Check 2026 variances and absence of removed columns/links on CR 14 to 19
         cr_row = projects_df[projects_df["اسم المشروع"] == "CR 14 to 19"].iloc[0]
-        self.assertAlmostEqual(float(cr_row["فجوة التحصيل عن الأعمال"]), 200000.0)
         self.assertAlmostEqual(float(cr_row["فارق الأعمال 2026 (فعلي - محاسبي)"]), 150000.0)
         self.assertAlmostEqual(float(cr_row["فارق التحصيلات 2026 (فعلي - محاسبي)"]), 50000.0)
-        self.assertAlmostEqual(float(cr_row["إجمالي التكاليف المباشرة"]), 300000.0)
-        self.assertAlmostEqual(float(cr_row["نسبة التكاليف المباشرة %"]), 37.5)
-        self.assertEqual(cr_row["رابط نسخة العقد"], "https://drive.google.com/file/d/c201/view")
-        self.assertEqual(cr_row["رابط نسخة المستخلص"], "https://drive.google.com/file/d/inv201/view")
-        self.assertEqual(cr_row["رابط نسخة الشيك"], "https://drive.google.com/file/d/chk201/view")
-        self.assertEqual(cr_row["رابط نسخة الضمان"], "https://drive.google.com/file/d/gr201/view")
-        self.assertEqual(cr_row["رابط شهادة تامينات"], "https://drive.google.com/file/d/si201/view")
+        self.assertFalse(any("رابط" in str(c) for c in projects_df.columns))
+        for forbidden in FORBIDDEN_COLUMNS:
+            self.assertNotIn(forbidden, projects_df.columns)
 
-        # Companies summary uses weighted ratios (not 80% + 40% = 120%!)
+        # Companies summary preserves weighted 2026 ratios without removed columns
         companies_df = build_companies_summary_df(projects_df).set_index("اسم الشركة")
-        # تطوير مصر: contract=4,000,000; executed=2,000,000 -> weighted execution = 50.0%
         self.assertAlmostEqual(float(companies_df.loc["تطوير مصر", "قيمة التعاقد"]), 4000000.0)
         self.assertAlmostEqual(float(companies_df.loc["تطوير مصر", "حجم الاعمال المنفذة"]), 2000000.0)
-        self.assertAlmostEqual(float(companies_df.loc["تطوير مصر", "نسبة التنفيذ المرجحة %"]), 50.0)
-        self.assertAlmostEqual(float(companies_df.loc["تطوير مصر", "نسبة التحصيل %"]), 80.0)
-        self.assertEqual(companies_df.loc["تطوير مصر", "أكبر مشروع"], "فيلات بلوم")
-        self.assertEqual(companies_df.loc["تطوير مصر", "آخر تعديل"], "2026-06-15")
+        self.assertAlmostEqual(float(companies_df.loc["تطوير مصر", "نسبة الاعمال المنفذة 2026"]), 37.5)
         self.assertEqual(int(companies_df.loc["تطوير مصر", "عدد المشاريع"]), 2)
+        self.assertFalse(any("رابط" in str(c) for c in companies_df.columns))
+        for forbidden in FORBIDDEN_COLUMNS:
+            self.assertNotIn(forbidden, companies_df.columns)
 
         # All-NULL money metrics stay NaN rather than false zeros
         self.assertTrue(pd.isna(companies_df.loc["أوراسكوم", "المستحق صرفه من تامينات اجتماعيه"]))
-        self.assertTrue(pd.isna(companies_df.loc["شركة بدون مصنع", "إجمالي التكاليف المباشرة"]))
+        self.assertTrue(pd.isna(companies_df.loc["شركة بدون مصنع", "مواد اوليه"]))
 
         # Supplier breakdown + Factories summary
         sup_df = build_factory_supplier_breakdown_df(raw)
@@ -314,21 +324,21 @@ class TestExecutiveSummaryReport(unittest.TestCase):
         self.assertIn(UNASSIGNED_FACTORY_LABEL, factories_df.index)
         self.assertIn("قطاعات ألومنيوم", str(factories_df.loc["بدر", "أكبر بند موردين"]))
         self.assertAlmostEqual(float(factories_df.loc[UNASSIGNED_FACTORY_LABEL, "قيمة التعاقد"]), 500000.0)
+        self.assertFalse(any("رابط" in str(c) for c in factories_df.columns))
+        for forbidden in FORBIDDEN_COLUMNS:
+            self.assertNotIn(forbidden, factories_df.columns)
 
         # 2026 activity filter narrows down to 2026-active projects only
         proj_2026 = build_projects_summary_df(raw, only_2026_active=True)
         self.assertEqual(set(proj_2026["اسم المشروع"]), {"CR 14 to 19", "فيلات بلوم"})
 
-        # KPIs & Insight flags
+        # KPIs
         kpis = compute_executive_kpis(projects_df, companies_df.reset_index(), factories_df.reset_index())
         self.assertAlmostEqual(float(kpis["contract_value"]), 6500000.0)
         self.assertAlmostEqual(float(kpis["executed_value"]), 3250000.0)
-        self.assertAlmostEqual(float(kpis["execution_pct"]), 50.0)
+        self.assertAlmostEqual(float(kpis["collections"]), 2700000.0)
 
-        flags = compute_project_insight_flags(projects_df)
-        self.assertGreaterEqual(len(flags), 3)
-
-    def test_executive_excel_export_sheets_rtl_numeric_pct_links_and_nulls(self) -> None:
+    def test_executive_excel_export_sheets_rtl_numeric_pct_and_nulls(self) -> None:
         raw = _sample_executive_bundle()
         projects_df = build_projects_summary_df(raw)
         companies_df = build_companies_summary_df(projects_df)
@@ -342,12 +352,15 @@ class TestExecutiveSummaryReport(unittest.TestCase):
         for sheet in ("ملخص المشاريع", "ملخص الشركات", "ملخص المصانع", "موردين المصانع"):
             self.assertIn(sheet, wb.sheetnames)
             self.assertTrue(wb[sheet].sheet_view.rightToLeft)
+            ws_headers = [wb[sheet].cell(4, ci).value for ci in range(1, wb[sheet].max_column + 1)]
+            self.assertFalse(any(h and "رابط" in str(h) for h in ws_headers))
+            for forbidden in FORBIDDEN_COLUMNS:
+                self.assertNotIn(forbidden, ws_headers)
 
         ws_proj = wb["ملخص المشاريع"]
         p_hdr = {ws_proj.cell(4, ci).value: ci for ci in range(1, ws_proj.max_column + 1)}
         row_by_proj = {ws_proj.cell(ri, p_hdr["اسم المشروع"]).value: ri for ri in range(5, 9)}
         r_fay = row_by_proj["فيلات بلوم"]
-        r_cr = row_by_proj["CR 14 to 19"]
         r_tower = row_by_proj["البرج الأيقوني"]
         self.assertAlmostEqual(float(ws_proj.cell(r_fay, p_hdr["قيمة التعاقد"]).value), 3000000.0)
         self.assertEqual(ws_proj.cell(r_fay, p_hdr["قيمة التعاقد"]).number_format, EXCEL_MONEY_FORMAT)
@@ -357,24 +370,21 @@ class TestExecutiveSummaryReport(unittest.TestCase):
         self.assertIsNone(ws_proj.cell(9, p_hdr["نسبة الاعمال المنفذة"]).value)
         # NULL cell stays None (البرج الأيقوني has NULL مقاولين باطن)
         self.assertIsNone(ws_proj.cell(r_tower, p_hdr["مقاولين باطن"]).value)
-        # Clickable hyperlinks on CR 14 to 19
-        self.assertEqual(ws_proj.cell(r_cr, p_hdr["رابط نسخة العقد"]).hyperlink.target, "https://drive.google.com/file/d/c201/view")
-        self.assertEqual(ws_proj.cell(r_cr, p_hdr["رابط نسخة المستخلص"]).hyperlink.target, "https://drive.google.com/file/d/inv201/view")
-        self.assertEqual(ws_proj.cell(r_cr, p_hdr["رابط نسخة الشيك"]).hyperlink.target, "https://drive.google.com/file/d/chk201/view")
-        self.assertEqual(ws_proj.cell(r_cr, p_hdr["رابط نسخة الضمان"]).hyperlink.target, "https://drive.google.com/file/d/gr201/view")
-        self.assertEqual(ws_proj.cell(r_cr, p_hdr["رابط شهادة تامينات"]).hyperlink.target, "https://drive.google.com/file/d/si201/view")
 
         ws_fac = wb["ملخص المصانع"]
         f_hdr = {ws_fac.cell(4, ci).value: ci for ci in range(1, ws_fac.max_column + 1)}
         # Totals row at row 8
         self.assertEqual(ws_fac.cell(8, 1).value, "الإجمالي")
         self.assertAlmostEqual(float(ws_fac.cell(8, f_hdr["قيمة التعاقد"]).value), 6500000.0)
-        self.assertIsNone(ws_fac.cell(8, f_hdr["نسبة التنفيذ المرجحة %"]).value)
+        self.assertIsNone(ws_fac.cell(8, f_hdr["نسبة الاعمال المنفذة 2026"]).value)
 
     def test_render_executive_summary_levels_in_apptest(self) -> None:
         at = AppTest.from_function(_executive_summary_apptest_harness).run(timeout=25)
         self.assertFalse(at.exception, f"Executive summary initial AppTest raised: {at.exception}")
-        self.assertIn("الملخص التنفيذي الشامل", " ".join(m.value for m in at.markdown))
+        projects_md = " ".join(m.value for m in at.markdown)
+        self.assertIn("الملخص التنفيذي الشامل", projects_md)
+        for text in FORBIDDEN_TEXTS:
+            self.assertNotIn(text, projects_md)
 
         def _find_level_widget(app_test):
             return (
@@ -391,13 +401,18 @@ class TestExecutiveSummaryReport(unittest.TestCase):
 
         at = _select_level(at, "companies")
         self.assertFalse(at.exception, f"Companies level AppTest raised: {at.exception}")
-        self.assertIn("بطاقات تركيز الشركات", " ".join(m.value for m in at.markdown))
+        companies_md = " ".join(m.value for m in at.markdown)
+        self.assertIn("بطاقات تركيز الشركات", companies_md)
+        for text in FORBIDDEN_TEXTS:
+            self.assertNotIn(text, companies_md)
 
         at = _select_level(at, "factories")
         self.assertFalse(at.exception, f"Factories level AppTest raised: {at.exception}")
         factories_md = " ".join(m.value for m in at.markdown)
         self.assertIn("لقطة عمليات المصانع", factories_md)
         self.assertIn(UNASSIGNED_FACTORY_LABEL, factories_md)
+        for text in FORBIDDEN_TEXTS:
+            self.assertNotIn(text, factories_md)
 
 
 if __name__ == "__main__":

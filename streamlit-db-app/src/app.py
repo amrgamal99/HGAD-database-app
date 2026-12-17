@@ -148,7 +148,12 @@ if (
 render_social_insurance_report = _social_insurance_mod.render_social_insurance_report
 
 import reports.executive_summary as _exec_summary_mod
-if not hasattr(_exec_summary_mod, "render_executive_summary_report"):
+if (
+    not hasattr(_exec_summary_mod, "render_executive_summary_report")
+    or hasattr(_exec_summary_mod, "LINK_COLUMNS")
+    or hasattr(_exec_summary_mod, "compute_project_insight_flags")
+    or "فجوة التحصيل عن الأعمال" in getattr(_exec_summary_mod, "PROJECT_DETAIL_COLUMNS", [])
+):
     _exec_summary_mod = importlib.reload(_exec_summary_mod)
 render_executive_summary_report = _exec_summary_mod.render_executive_summary_report
 
