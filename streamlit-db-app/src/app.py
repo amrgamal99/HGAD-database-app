@@ -1,3 +1,4 @@
+import html
 import importlib
 import inspect
 import os
@@ -251,8 +252,13 @@ html, body{
   color:var(--text) !important; background:var(--bg) !important;
 }
 
+[data-testid="stAppViewContainer"],
+[data-testid="stHeader"] {
+  background: var(--bg) !important;
+}
+
 [data-testid="stAppViewContainer"] .main .block-container {
-  padding-top: 1.2rem !important;
+  padding-top: 1rem !important;
   padding-bottom: 2rem !important;
   max-width: 100% !important;
 }
@@ -270,7 +276,7 @@ html, body{
   justify-content: flex-start;
   gap: 14px;
   direction: rtl;
-  padding: 6px 0 4px 0;
+  padding: 4px 0 2px 0;
 }
 .app-header-title {
   color: #e7eefc;
@@ -281,21 +287,92 @@ html, body{
 }
 .app-header-sub {
   font-size: 15px;
-  color: #9fb2d9;
+  color: #93c5fd;
   font-weight: 600;
   margin-inline-start: 6px;
 }
 
-.top-filter-card {
-  background: linear-gradient(180deg, #0d1628 0%, #0b1220 100%);
-  border: 1px solid #23324d;
-  border-radius: 16px;
-  padding: 14px 16px 10px 16px;
-  margin-bottom: 12px;
-  box-shadow: 0 8px 24px rgba(3, 10, 30, 0.28);
+[data-testid="stVerticalBlockBorderWrapper"] {
+  background: linear-gradient(180deg, rgba(15, 24, 44, 0.92), rgba(10, 17, 32, 0.96)) !important;
+  border: 1px solid rgba(59, 130, 246, 0.24) !important;
+  border-radius: 16px !important;
+  padding: 14px 16px !important;
+  box-shadow: 0 10px 28px rgba(2, 6, 23, 0.35) !important;
 }
 
-.hr-accent{ height:2px; border:0; background:linear-gradient(90deg, transparent, var(--accent-2), transparent); margin: 8px 0 12px; }
+.panel-section-title {
+  color: #93c5fd;
+  font-size: 13px;
+  font-weight: 800;
+  margin: 2px 0 6px 0;
+  text-align: right;
+  direction: rtl;
+}
+
+.panel-divider {
+  height: 1px;
+  background: rgba(96, 165, 250, 0.16);
+  margin: 10px 0;
+}
+
+.context-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  direction: rtl;
+  background: rgba(15, 26, 48, 0.78);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  border-radius: 12px;
+  padding: 8px 14px;
+  margin: 8px 0 12px 0;
+}
+.context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #e2e8f0;
+  background: rgba(30, 58, 138, 0.35);
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  border-radius: 999px;
+  padding: 3px 12px;
+}
+.context-chip-label {
+  color: #93c5fd;
+  font-weight: 700;
+}
+.context-chip-val {
+  color: #ffffff;
+  font-weight: 800;
+}
+
+[data-testid="stSegmentedControl"] button,
+[data-baseweb="button-group"] button {
+  background-color: #0f1a2e !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  color: #cbd5e1 !important;
+  min-height: 42px !important;
+  border-radius: 10px !important;
+  font-weight: 700 !important;
+  transition: all 150ms ease !important;
+}
+[data-testid="stSegmentedControl"] button:hover,
+[data-baseweb="button-group"] button:hover {
+  background-color: rgba(37, 99, 235, 0.18) !important;
+  border-color: rgba(96, 165, 250, 0.45) !important;
+  color: #ffffff !important;
+}
+[data-testid="stSegmentedControl"] button[kind="segmented_controlActive"],
+[data-testid="stSegmentedControl"] button[aria-pressed="true"],
+[data-baseweb="button-group"] button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #1d4ed8, #2563eb) !important;
+  color: #ffffff !important;
+  border-color: #60a5fa !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
+}
+
+.hr-accent{ height:2px; border:0; background:linear-gradient(90deg, transparent, var(--accent-2), transparent); margin: 6px 0 12px; }
 
 .card{ background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; box-shadow:0 6px 24px rgba(3,10,30,.25); }
 .card.soft{ background:var(--panel-2); }
@@ -308,10 +385,15 @@ html, body{
 .fin-head .line{ font-size:19px; font-weight:800; color:var(--text); }
 .badge{ background:var(--accent-2); color:#fff; padding:6px 14px; border-radius:999px; font-weight:700; font-size:13px; }
 
-[data-testid="stDateInput"] input{
-  background:#0f172a !important; color:var(--text) !important;
-  border:1px solid var(--line) !important; border-radius:10px !important;
-  text-align:center !important; height:40px !important; min-width:0 !important; width:100% !important;
+[data-testid="stTextInput"] input,
+[data-testid="stDateInput"] input,
+[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+  background:#0f1a2e !important; color:var(--text) !important;
+  border:1px solid #243656 !important; border-radius:10px !important;
+  min-height:42px !important;
+}
+[data-testid="stDateInput"] input {
+  text-align:center !important; height:42px !important; min-width:0 !important; width:100% !important;
 }
 [data-testid="stDateInput"] label{ color:var(--muted) !important; font-weight:700; font-size:13px !important; }
 
@@ -1331,112 +1413,119 @@ def main() -> None:
     sidebar_check_number_prefix = None
     sidebar_check_purpose = None
 
-    st.markdown('<div class="top-filter-card">', unsafe_allow_html=True)
-    app_mode = create_primary_category_selector()
+    with st.container(border=True):
+        app_mode = create_primary_category_selector()
+        st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
 
-    if app_mode == "قاعدة البيانات":
-        r1c1, r1c2, r1c3, r1c4 = st.columns([0.9, 1.1, 1.5, 1.5], gap="small")
-        with r1c1:
-            factory_name = create_factory_dropdown()
-        with r1c2:
-            company_query = st.text_input(
-                "بحث سريع عن الشركة",
-                value="",
-                placeholder="اكتب جزءًا من اسم الشركة...",
-                key="company_search",
+        if app_mode == "قاعدة البيانات":
+            st.markdown('<div class="panel-section-title">١. تحديد نطاق المشروع</div>', unsafe_allow_html=True)
+            r1c1, r1c2, r1c3, r1c4 = st.columns([0.9, 1.1, 1.5, 1.5], gap="small")
+            with r1c1:
+                factory_name = create_factory_dropdown()
+            with r1c2:
+                company_query = st.text_input(
+                    "بحث سريع عن الشركة",
+                    value="",
+                    placeholder="اكتب جزءًا من اسم الشركة...",
+                    key="company_search",
+                )
+            with r1c3:
+                company_name = create_company_dropdown(conn, factory_name=factory_name, search_query=company_query)
+            with r1c4:
+                project_name = create_project_dropdown(conn, company_name)
+
+            st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
+            st.markdown('<div class="panel-section-title">٢. اختر نوع البيانات</div>', unsafe_allow_html=True)
+            type_label, type_key = create_type_dropdown(conn, company_name, project_name)
+        else:
+            st.markdown('<div class="panel-section-title">١. اختر التقرير المالي</div>', unsafe_allow_html=True)
+            report_key, report_view = create_financial_report_selector()
+            show_financial_dates = (
+                report_key == "contract_values"
+                or (report_key == "invoices" and report_view == "period")
+                or (report_key == "checks" and report_view == "period")
             )
-        with r1c3:
-            company_name = create_company_dropdown(conn, factory_name=factory_name, search_query=company_query)
-        with r1c4:
-            project_name = create_project_dropdown(conn, company_name)
-
-        type_label, type_key = create_type_dropdown(conn, company_name, project_name)
-    else:
-        report_key, report_view = create_financial_report_selector()
-        show_financial_dates = (
-            report_key == "contract_values"
-            or (report_key == "invoices" and report_view == "period")
-            or (report_key == "checks" and report_view == "period")
-        )
-        if report_key == "contract_values":
-            fc1, fc2, fc3 = st.columns([1.2, 1.2, 0.9], gap="small")
-            with fc1:
-                sidebar_date_from = st.date_input(
-                    "من تاريخ",
-                    value=None,
-                    key="financial_from",
-                    format="DD/MM/YYYY",
-                )
-            with fc2:
-                sidebar_date_to = st.date_input(
-                    "إلى تاريخ",
-                    value=None,
-                    key="financial_to",
-                    format="DD/MM/YYYY",
-                )
-            with fc3:
-                st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
-                if st.button("🔍 عرض التقرير", key="financial_search_btn", type="primary", use_container_width=True):
-                    st.session_state["contract_values_loaded"] = True
-        elif report_key == "invoices" and show_financial_dates:
-            fc1, fc2 = st.columns(2, gap="small")
-            with fc1:
-                sidebar_date_from = st.date_input(
-                    "من تاريخ",
-                    value=None,
-                    key="financial_from",
-                    format="DD/MM/YYYY",
-                )
-            with fc2:
-                sidebar_date_to = st.date_input(
-                    "إلى تاريخ",
-                    value=None,
-                    key="financial_to",
-                    format="DD/MM/YYYY",
-                )
-        elif report_key == "checks":
-            if report_view == "period":
-                fc1, fc2, fc3 = st.columns([1.2, 1, 1], gap="small")
+            if report_key == "contract_values":
+                st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
+                fc1, fc2, fc3 = st.columns([1.2, 1.2, 0.9], gap="small")
                 with fc1:
-                    sidebar_check_date_field = st.selectbox(
-                        "حقل التاريخ",
-                        options=[CHECK_DATE, RECEIPT_DATE],
-                        format_func=lambda field: {
-                            CHECK_DATE: "تاريخ الشيك",
-                            RECEIPT_DATE: "تاريخ استلام شيك",
-                        }[field],
-                        key="checks_date_field",
-                    )
-                with fc2:
                     sidebar_date_from = st.date_input(
                         "من تاريخ",
                         value=None,
-                        key="checks_financial_from",
+                        key="financial_from",
                         format="DD/MM/YYYY",
                     )
-                with fc3:
+                with fc2:
                     sidebar_date_to = st.date_input(
                         "إلى تاريخ",
                         value=None,
-                        key="checks_financial_to",
+                        key="financial_to",
                         format="DD/MM/YYYY",
                     )
-            else:
+                with fc3:
+                    st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
+                    if st.button("🔍 عرض التقرير", key="financial_search_btn", type="primary", use_container_width=True):
+                        st.session_state["contract_values_loaded"] = True
+            elif report_key == "invoices" and show_financial_dates:
+                st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
                 fc1, fc2 = st.columns(2, gap="small")
                 with fc1:
-                    sidebar_check_number_prefix = st.text_input(
-                        "بواسطة رقم شيك",
-                        placeholder="اكتب بداية رقم الشيك...",
-                        key="checks_search_number_prefix",
+                    sidebar_date_from = st.date_input(
+                        "من تاريخ",
+                        value=None,
+                        key="financial_from",
+                        format="DD/MM/YYYY",
                     )
                 with fc2:
-                    sidebar_check_purpose = st.selectbox(
-                        "بواسطة الغرض من اصدار الشيك",
-                        options=[None, *PURPOSE_FILTER_OPTIONS],
-                        format_func=lambda purpose: purpose if purpose is not None else "الكل",
-                        key="checks_search_purpose",
+                    sidebar_date_to = st.date_input(
+                        "إلى تاريخ",
+                        value=None,
+                        key="financial_to",
+                        format="DD/MM/YYYY",
                     )
-    st.markdown('</div>', unsafe_allow_html=True)
+            elif report_key == "checks":
+                st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
+                if report_view == "period":
+                    fc1, fc2, fc3 = st.columns([1.2, 1, 1], gap="small")
+                    with fc1:
+                        sidebar_check_date_field = st.selectbox(
+                            "حقل التاريخ",
+                            options=[CHECK_DATE, RECEIPT_DATE],
+                            format_func=lambda field: {
+                                CHECK_DATE: "تاريخ الشيك",
+                                RECEIPT_DATE: "تاريخ استلام شيك",
+                            }[field],
+                            key="checks_date_field",
+                        )
+                    with fc2:
+                        sidebar_date_from = st.date_input(
+                            "من تاريخ",
+                            value=None,
+                            key="checks_financial_from",
+                            format="DD/MM/YYYY",
+                        )
+                    with fc3:
+                        sidebar_date_to = st.date_input(
+                            "إلى تاريخ",
+                            value=None,
+                            key="checks_financial_to",
+                            format="DD/MM/YYYY",
+                        )
+                else:
+                    fc1, fc2 = st.columns(2, gap="small")
+                    with fc1:
+                        sidebar_check_number_prefix = st.text_input(
+                            "بواسطة رقم شيك",
+                            placeholder="اكتب بداية رقم الشيك...",
+                            key="checks_search_number_prefix",
+                        )
+                    with fc2:
+                        sidebar_check_purpose = st.selectbox(
+                            "بواسطة الغرض من اصدار الشيك",
+                            options=[None, *PURPOSE_FILTER_OPTIONS],
+                            format_func=lambda purpose: purpose if purpose is not None else "الكل",
+                            key="checks_search_purpose",
+                        )
 
     normalized_app_mode = " ".join(str(app_mode or "").split())
     if normalized_app_mode == "تقارير مالية":
@@ -1479,6 +1568,19 @@ def main() -> None:
     if not type_key:
         st.info("لا توجد أنواع بيانات متاحة للشركة والمشروع المحددين.")
         return
+
+    chips = [
+        ("المصنع:", factory_name or "الكل"),
+        ("الشركة:", company_name),
+        ("المشروع:", project_name),
+        ("القسم:", type_label or type_key),
+    ]
+    chips_html = "".join(
+        f'<span class="context-chip"><span class="context-chip-label">{html.escape(lbl)}</span>'
+        f'<span class="context-chip-val">{html.escape(str(val))}</span></span>'
+        for lbl, val in chips
+    )
+    st.markdown(f'<div class="context-breadcrumb">{chips_html}</div>', unsafe_allow_html=True)
 
     # =======================
     # Financial Report Mode
@@ -1567,14 +1669,13 @@ def main() -> None:
                     display_text="🔗 فتح الرابط",
                 )
 
-        st.markdown('<div class="card soft">', unsafe_allow_html=True)
-        render_selectable_dataframe(
-            df_flow_display,
-            key="financial_flow_table",
-            column_config=flow_col_config,
-            hide_index=True,
-        )
-        st.markdown('</div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            render_selectable_dataframe(
+                df_flow_display,
+                key="financial_flow_table",
+                column_config=flow_col_config,
+                hide_index=True,
+            )
 
         st.markdown('<div class="export-section-title">تصدير دفتر التدفق</div>', unsafe_allow_html=True)
         xlsx_flow = make_excel_bytes(df_flow_display, sheet_name="دفتر_التدفق", title_line=title_flow, put_logo=False)
@@ -1696,14 +1797,13 @@ def main() -> None:
     }
 
     st.markdown('<h3 class="hsec">البيانات</h3>', unsafe_allow_html=True)
-    st.markdown('<div class="card soft">', unsafe_allow_html=True)
-    render_selectable_dataframe(
-        df,
-        key=f"generic_data_table_{type_key}",
-        column_config=column_config,
-        hide_index=True,
-    )
-    st.markdown('</div>', unsafe_allow_html=True)
+    with st.container(border=True):
+        render_selectable_dataframe(
+            df,
+            key=f"generic_data_table_{type_key}",
+            column_config=column_config,
+            hide_index=True,
+        )
     if type_key not in {"contract", "guarantee"}:
         _render_dataframe_summary(df, title="ملخص للبيانات", data_type=type_key)
 

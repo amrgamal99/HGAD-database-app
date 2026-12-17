@@ -70,8 +70,21 @@ class TestTopBarUILayout(unittest.TestCase):
         src = app_path.read_text(encoding="utf-8")
         self.assertNotIn("with st.sidebar:", src)
         self.assertNotIn("font-size: 8px", src)
+        self.assertNotIn('<div class="top-filter-card">', src)
+        self.assertNotIn('<div class="card soft">', src)
         self.assertIn('initial_sidebar_state="collapsed"', src)
-        self.assertIn("top-filter-card", src)
+        self.assertIn("st.container(border=True)", src)
+
+    def test_blue_theme_configs_exist(self) -> None:
+        repo_root = PROJECT_SRC.parents[1]
+        for cfg_path in (
+            repo_root / ".streamlit" / "config.toml",
+            PROJECT_SRC.parent / ".streamlit" / "config.toml",
+        ):
+            self.assertTrue(cfg_path.exists(), f"Missing theme config: {cfg_path}")
+            cfg_text = cfg_path.read_text(encoding="utf-8")
+            self.assertIn('primaryColor = "#2563eb"', cfg_text)
+            self.assertIn('backgroundColor = "#0a0f1a"', cfg_text)
 
     def test_hot_reload_signatures_and_guards(self) -> None:
         import inspect

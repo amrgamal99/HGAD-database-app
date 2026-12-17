@@ -240,23 +240,29 @@ def _inject_dropdown_styles(data_map: dict):
 
 
 def _inject_global_dropdown_polish():
-    """Emit page-level CSS for clean readable dropdowns, blue focus rings, and last-edit badges."""
+    """Emit page-level CSS for clean readable dropdowns, aligned inputs, and last-edit badges."""
     st.markdown(
         """
         <style>
         div[data-testid="stWidgetLabel"] p {
-            font-size: 13.5px !important;
+            font-size: 13px !important;
             font-weight: 700 !important;
             color: #cbd5e1 !important;
             letter-spacing: 0.1px !important;
+            margin-bottom: 4px !important;
         }
-        div[data-baseweb="select"] > div {
+        div[data-baseweb="select"] > div,
+        div[data-baseweb="input"] > div {
+            min-height: 42px !important;
             border-radius: 10px !important;
+            background-color: #0f1a2e !important;
+            border: 1px solid #243656 !important;
             transition: box-shadow 160ms ease, border-color 160ms ease !important;
         }
-        div[data-baseweb="select"]:focus-within > div {
+        div[data-baseweb="select"]:focus-within > div,
+        div[data-baseweb="input"]:focus-within > div {
             box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25) !important;
-            border-color: rgba(96, 165, 250, 0.6) !important;
+            border-color: #3b82f6 !important;
         }
         ul[role="listbox"],
         div[role="listbox"],
@@ -285,26 +291,26 @@ def _inject_global_dropdown_polish():
         }
         .dd-lastedit-wrap {
             display: flex;
-            justify-content: flex-end;
+            justify-content: flex-start;
             align-items: center;
             gap: 6px;
-            margin-top: 4px;
-            margin-bottom: 2px;
+            margin-top: -4px;
+            margin-bottom: 0;
             direction: rtl;
             animation: dd-fade-in 180ms ease;
         }
         .dd-lastedit-label {
-            font-size: 11.5px;
+            font-size: 11px;
             font-weight: 700;
             color: #9fb2d9;
         }
         .dd-lastedit-date {
-            font-size: 11.5px;
+            font-size: 11px;
             font-weight: 800;
             color: #dbeafe;
             background: linear-gradient(135deg, rgba(37,99,235,0.28), rgba(30,58,138,0.18));
             border: 1px solid rgba(96, 165, 250, 0.40);
-            padding: 2px 9px;
+            padding: 1px 8px;
             border-radius: 999px;
             box-shadow: 0 1px 3px rgba(0,0,0,0.20);
             direction: ltr;
@@ -346,7 +352,6 @@ def create_primary_category_selector() -> str:
         key="app_mode",
         default=normalized_mode if normalized_mode in options else "قاعدة البيانات",
         format_func=lambda m: "🗄️ قاعدة البيانات" if m == "قاعدة البيانات" else "📊 تقارير مالية",
-        help="اختر بين استعراض بيانات المشاريع أو التقارير المالية المجمعة",
     )
     return " ".join(str(selected or "قاعدة البيانات").split())
 
@@ -405,7 +410,6 @@ def create_factory_dropdown() -> Optional[str]:
         options=list(display_to_factory.keys()),
         index=0,
         key="factory_select",
-        help="اختر المصنع أو اترك الكل لعرض جميع الشركات",
     )
     return display_to_factory.get(display_choice)
 
