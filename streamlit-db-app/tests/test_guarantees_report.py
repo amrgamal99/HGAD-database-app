@@ -29,6 +29,7 @@ from reports.guarantees import (
     build_smart_title,
     classify_guarantees,
     fully_decode_url,
+    is_init_final_purpose,
     prepare_guarantees_dataframe,
     split_by_letter_remainder,
 )
@@ -424,6 +425,131 @@ class TestGuaranteesLogic(unittest.TestCase):
                 self.assertEqual(cur_only[cur_code][k], cur_with[cur_code][k])
         self.assertEqual(cur_with["EGP"]["finished_count"], 2)
         self.assertEqual(cur_with["USD"]["finished_count"], 1)
+
+    def test_init_final_deductions_and_cross_date_sibling_grouping(self) -> None:
+        self.assertTrue(is_init_final_purpose("تامين نهائى"))
+        self.assertTrue(is_init_final_purpose("تأمين نهائي"))
+        self.assertTrue(is_init_final_purpose("تامين ابتدائي"))
+        self.assertTrue(is_init_final_purpose("تخفيض تامين نهائى"))
+        self.assertTrue(is_init_final_purpose("تخفيض تأمين ابتدائي"))
+        self.assertFalse(is_init_final_purpose("دفعة مقدمة"))
+
+        rows = [
+            # Partial deduction on تامين نهائى (same window)
+            {
+                "guaranteeid": 101,
+                "companyid": 1,
+                "contractid": 10,
+                "companyname": "شركة 1",
+                "اسم المشروع": "مشروع 1",
+                "رقم خطاب الضمان": "INIT-PARTIAL-1",
+                "البنك المصدر": "NBE",
+                "تاريخ إصدار الضمان": "2025-01-10",
+                "تاريخ انتهاء الضمان": "2026-10-01",
+                "قيمة خطاب الضمان الحالية": 100000.0,
+                "قيمه ما تم تخفيضه في خطاب ضمان": 0.0,
+                "الغرض من اصدار خطاب ضمان": "تامين نهائى",
+                "عملة خطاب الضمان": "EGP",
+                "رابط نسخة الضمان": "https://drive.google.com/file/d/initp1/view",
+                "نوع الضمان": "cash cover",
+            },
+            {
+                "guaranteeid": 102,
+                "companyid": 1,
+                "contractid": 10,
+                "companyname": "شركة 1",
+                "اسم المشروع": "مشروع 1",
+                "رقم خطاب الضمان": "INIT-PARTIAL-1",
+                "البنك المصدر": "NBE",
+                "تاريخ إصدار الضمان": "2025-06-15",
+                "تاريخ انتهاء الضمان": "2026-10-01",
+                "قيمة خطاب الضمان الحالية": 0.0,
+                "قيمه ما تم تخفيضه في خطاب ضمان": 40000.0,
+                "الغرض من اصدار خطاب ضمان": "تخفيض",
+                "عملة خطاب الضمان": "EGP",
+                "رابط نسخة الضمان": "https://drive.google.com/file/d/initp1d/view",
+                "نوع الضمان": "cash cover",
+            },
+            # Full deduction on pre-window تامين نهائى (2023 issuance + 2025 deduction)
+            {
+                "guaranteeid": 103,
+                "companyid": 2,
+                "contractid": 20,
+                "companyname": "تطوير مصر",
+                "اسم المشروع": "بلوم فيلدز DT2&3",
+                "رقم خطاب الضمان": "ILGH00048389",
+                "البنك المصدر": "The United Bank",
+                "تاريخ إصدار الضمان": "2023-06-01",
+                "تاريخ انتهاء الضمان": "2026-10-01",
+                "قيمة خطاب الضمان الحالية": 6700.0,
+                "قيمه ما تم تخفيضه في خطاب ضمان": 0.0,
+                "الغرض من اصدار خطاب ضمان": "تامين نهائى",
+                "عملة خطاب الضمان": "USD",
+                "رابط نسخة الضمان": None,
+                "نوع الضمان": "cash cover",
+            },
+            {
+                "guaranteeid": 104,
+                "companyid": 2,
+                "contractid": 20,
+                "companyname": "تطوير مصر",
+                "اسم المشروع": "بلوم فيلدز DT2&3",
+                "رقم خطاب الضمان": "ILGH00048389",
+                "البنك المصدر": "The United Bank",
+                "تاريخ إصدار الضمان": "2025-02-01",
+                "تاريخ انتهاء الضمان": "2026-10-01",
+                "قيمة خطاب الضمان الحالية": 0.0,
+                "قيمه ما تم تخفيضه في خطاب ضمان": 6700.0,
+                "الغرض من اصدار خطاب ضمان": None,
+                "عملة خطاب الضمان": "USD",
+                "رابط نسخة الضمان": "https://drive.google.com/file/d/ilgh/view",
+                "نوع الضمان": "cash cover",
+            },
+        ]
+
+        df_prep = prepare_guarantees_dataframe(
+            pd.DataFrame(rows),
+            date_from=date(2024, 1, 1),
+            date_to=date(2027, 1, 1),
+            include_custom_records=False,
+        )
+        # Pre-2024 issuance row (103) is preserved via sibling letter matching
+        self.assertEqual(len(df_prep), 4)
+
+        cls = classify_guarantees(df_prep)
+        self.assertTrue(cls["active_letters"].empty)
+        self.assertEqual(sorted(cls["init_final"]["guaranteeid"].tolist()), [101, 102])
+        self.assertEqual(sorted(cls["finished_letters"]["guaranteeid"].tolist()), [103, 104])
+
+        cur_map = {item["currency"]: item for item in build_currency_type_summary(cls)}
+        self.assertAlmostEqual(cur_map["EGP"]["init_final_value"], 100000.0)
+        self.assertAlmostEqual(cur_map["EGP"]["init_final_deduction"], 40000.0)
+        self.assertAlmostEqual(cur_map["EGP"]["init_final_total"], 60000.0)
+        self.assertEqual(cur_map["EGP"]["init_final_count"], 1)
+
+        init_summary = build_letter_summary_dataframe(cls["init_final"])
+        self.assertEqual(len(init_summary), 1)
+        self.assertEqual(init_summary.loc[0, "رقم الخطاب"], "INIT-PARTIAL-1")
+        self.assertAlmostEqual(init_summary.loc[0, "قيمة الخطاب"], 100000.0)
+        self.assertAlmostEqual(init_summary.loc[0, "قيمة التخفيضات"], 40000.0)
+        self.assertAlmostEqual(init_summary.loc[0, "المتبقي"], 60000.0)
+        self.assertEqual(int(init_summary.loc[0, "عدد الحركات"]), 2)
+
+        xlsx = build_guarantee_letters_excel_bytes(df_prep)
+        wb = load_workbook(BytesIO(xlsx), data_only=False)
+        init_sheets = [s for s in wb.sheetnames if "تأمين" in s]
+        self.assertEqual(len(init_sheets), 1)
+        ws = wb[init_sheets[0]]
+        headers = [ws.cell(1, ci).value for ci in range(1, ws.max_column + 1)]
+        self.assertIn("قيمة التخفيضات", headers)
+        self.assertIn("المتبقي", headers)
+        sheet_formulas = [
+            str(cell.value)
+            for row in ws.iter_rows()
+            for cell in row
+            if isinstance(cell.value, str) and cell.value.startswith("=")
+        ]
+        self.assertTrue(any(f.startswith("=SUM(") for f in sheet_formulas))
 
 
 def _guarantees_apptest_harness(mode: str = "letters") -> None:

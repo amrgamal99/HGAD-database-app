@@ -49,6 +49,8 @@ COLS_S1 = [
     "تاريخ إصدار الضمان",
     "تاريخ انتهاء الضمان",
     "قيمة خطاب الضمان الحالية",
+    "قيمه ما تم تخفيضه في خطاب ضمان",
+    "المتبقي",
     "الغرض من اصدار خطاب ضمان",
     "عملة خطاب الضمان",
     "رابط نسخة الضمان",
@@ -61,6 +63,8 @@ HEADERS_S1 = {
     "تاريخ إصدار الضمان": "تاريخ الإصدار",
     "تاريخ انتهاء الضمان": "تاريخ الانتهاء",
     "قيمة خطاب الضمان الحالية": "القيمة الحالية",
+    "قيمه ما تم تخفيضه في خطاب ضمان": "قيمة التخفيضات",
+    "المتبقي": "المتبقي",
     "الغرض من اصدار خطاب ضمان": "الغرض",
     "عملة خطاب الضمان": "العملة",
     "رابط نسخة الضمان": "نسخة الضمان",
@@ -439,6 +443,34 @@ def fetch_guarantees_raw(_supabase: Client) -> pd.DataFrame:
     return out
 
 
+def _normalize_arabic_text(val: Any) -> str:
+    """Normalize Arabic variants (hamza forms, alef maksura, teh marbuta) and whitespace."""
+    if val is None or pd.isna(val):
+        return ""
+    s = " ".join(str(val).strip().split())
+    return s.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ئ": "ي", "ة": "ه"}))
+
+
+def is_init_final_purpose(val: Any) -> bool:
+    """Return True if purpose indicates initial/final guarantee (including deduction notes on it)."""
+    norm = _normalize_arabic_text(val)
+    if not norm:
+        return False
+    return "تامين نهايي" in norm or "تامين ابتدايي" in norm
+
+
+def _compute_init_final_mask(df: pd.DataFrame) -> pd.Series:
+    """Identify all rows belonging to initial/final guarantee letters, including sibling deduction rows."""
+    if df is None or df.empty:
+        return pd.Series(dtype=bool)
+    row_mask = df["الغرض من اصدار خطاب ضمان"].map(is_init_final_purpose)
+    init_letters = set(df.loc[row_mask, "رقم خطاب الضمان"].dropna().astype(str))
+    if not init_letters:
+        return row_mask
+    letter_mask = df["رقم خطاب الضمان"].notna() & df["رقم خطاب الضمان"].astype(str).isin(init_letters)
+    return row_mask | letter_mask
+
+
 def prepare_guarantees_dataframe(
     raw_df: Optional[pd.DataFrame],
     *,
@@ -479,15 +511,27 @@ def prepare_guarantees_dataframe(
         if col not in df.columns:
             df[col] = np.nan
 
+    for col in ("البنك المصدر", "عملة خطاب الضمان", "الغرض من اصدار خطاب ضمان", "رقم خطاب الضمان"):
+        df[col] = df[col].apply(lambda v: np.nan if pd.isna(v) or str(v).strip().lower() in ("", "nan", "none") else str(v).strip())
+
     df["تاريخ إصدار الضمان"] = pd.to_datetime(df["تاريخ إصدار الضمان"], errors="coerce")
     df["تاريخ انتهاء الضمان"] = pd.to_datetime(df["تاريخ انتهاء الضمان"], errors="coerce")
 
     start_d = _to_date(date_from)
     end_d = _to_date(date_to)
-    if start_d is not None:
-        df = df[df["تاريخ إصدار الضمان"].dt.date >= start_d].copy()
-    if end_d is not None:
-        df = df[df["تاريخ إصدار الضمان"].dt.date <= end_d].copy()
+    if start_d is not None or end_d is not None:
+        issue_dates = df["تاريخ إصدار الضمان"].dt.date
+        in_window_mask = pd.Series(True, index=df.index)
+        if start_d is not None:
+            in_window_mask &= issue_dates.notna() & (issue_dates >= start_d)
+        if end_d is not None:
+            in_window_mask &= issue_dates.notna() & (issue_dates <= end_d)
+        window_letters = set(df.loc[in_window_mask, "رقم خطاب الضمان"].dropna().astype(str))
+        if window_letters:
+            sibling_mask = df["رقم خطاب الضمان"].notna() & df["رقم خطاب الضمان"].astype(str).isin(window_letters)
+            df = df[in_window_mask | sibling_mask].copy()
+        else:
+            df = df[in_window_mask].copy()
 
     if df.empty:
         return df
@@ -500,9 +544,6 @@ def prepare_guarantees_dataframe(
 
     df["نوع الضمان"] = df["نوع الضمان"].fillna("cash cover").astype(str).str.strip()
     df.loc[~df["نوع الضمان"].isin(VALID_GUARANTEE_TYPES), "نوع الضمان"] = "cash cover"
-
-    for col in ("البنك المصدر", "عملة خطاب الضمان", "الغرض من اصدار خطاب ضمان", "رقم خطاب الضمان"):
-        df[col] = df[col].apply(lambda v: np.nan if pd.isna(v) or str(v).strip().lower() in ("", "nan", "none") else str(v).strip())
 
     return df.reset_index(drop=True)
 
@@ -556,10 +597,9 @@ def classify_guarantees(
     if work.empty:
         return empty_result
 
-    purpose_series = work["الغرض من اصدار خطاب ضمان"].fillna("").astype(str).str.strip()
-    is_init_final = purpose_series.isin(PURPOSES_INIT_FINAL)
+    is_init_final = _compute_init_final_mask(work)
 
-    init_final_df = work.loc[is_init_final].copy()
+    init_final_pool = work.loc[is_init_final].copy()
     adv_df = work.loc[~is_init_final].copy()
 
     is_egp = adv_df["عملة خطاب الضمان"] == "EGP"
@@ -567,8 +607,18 @@ def classify_guarantees(
     checks_df = adv_df.loc[is_egp & is_abc_group].copy()
     pool_df = adv_df.loc[~is_abc_group].copy()
 
+    init_parts: list[pd.DataFrame] = []
     active_parts: list[pd.DataFrame] = []
     finished_parts: list[pd.DataFrame] = []
+
+    if not init_final_pool.empty:
+        for _, cur_df in init_final_pool.groupby("عملة خطاب الضمان", dropna=False, sort=False):
+            act_init, fin_init = split_by_letter_remainder(cur_df)
+            if not act_init.empty:
+                init_parts.append(act_init)
+            if not fin_init.empty:
+                finished_parts.append(fin_init)
+
     if not pool_df.empty:
         for _, cur_df in pool_df.groupby("عملة خطاب الضمان", dropna=False, sort=False):
             act, fin = split_by_letter_remainder(cur_df)
@@ -577,6 +627,7 @@ def classify_guarantees(
             if not fin.empty:
                 finished_parts.append(fin)
 
+    init_final_df = pd.concat(init_parts, ignore_index=True) if init_parts else pd.DataFrame(columns=empty_cols)
     active_letters_df = pd.concat(active_parts, ignore_index=True) if active_parts else pd.DataFrame(columns=empty_cols)
     finished_letters_df = (
         pd.concat(finished_parts, ignore_index=True) if finished_parts else pd.DataFrame(columns=empty_cols)
@@ -681,8 +732,10 @@ def build_currency_type_summary(classified: dict[str, pd.DataFrame]) -> list[dic
         cash_cnt = int(cash_grp["رقم خطاب الضمان"].dropna().nunique() or len(cash_grp)) if not cash_grp.empty else 0
         fac_cnt = int(fac_grp["رقم خطاب الضمان"].dropna().nunique() or len(fac_grp)) if not fac_grp.empty else 0
 
-        init_total = float(ini["قيمة خطاب الضمان الحالية"].sum()) if not ini.empty else 0.0
-        init_count = len(ini)
+        init_val = float(ini["قيمة خطاب الضمان الحالية"].sum()) if not ini.empty else 0.0
+        init_ded = float(ini["قيمه ما تم تخفيضه في خطاب ضمان"].sum()) if not ini.empty else 0.0
+        init_total = float(ini["المتبقي"].sum()) if not ini.empty else 0.0
+        init_count = int(ini["رقم خطاب الضمان"].dropna().nunique() or len(ini)) if not ini.empty else 0
         finished_count = int(fin["رقم خطاب الضمان"].dropna().nunique() or len(fin)) if not fin.empty else 0
 
         summaries.append(
@@ -697,6 +750,8 @@ def build_currency_type_summary(classified: dict[str, pd.DataFrame]) -> list[dic
                 "cash_cover_count": cash_cnt,
                 "facilities_remaining": fac_rem,
                 "facilities_count": fac_cnt,
+                "init_final_value": init_val,
+                "init_final_deduction": init_ded,
                 "init_final_total": init_total,
                 "init_final_count": init_count,
                 "finished_count": finished_count,
@@ -924,7 +979,11 @@ def build_init_final_sheet(wb: Workbook, title: str, hdr_text: str, df_sh: pd.Da
     df_sh = df_sh.sort_values(["اسم المشروع", "رقم خطاب الضمان"], na_position="last")
     projects = df_sh["اسم المشروع"].fillna("بدون مشروع").unique()
     i_val = cols.index("قيمة خطاب الضمان الحالية") + 1
-    proj_tots: list[str] = []
+    i_red = cols.index("قيمه ما تم تخفيضه في خطاب ضمان") + 1
+    i_rem = cols.index("المتبقي") + 1
+    proj_tots_val: list[str] = []
+    proj_tots_red: list[str] = []
+    proj_tots_rem: list[str] = []
     for proj in projects:
         grp = df_sh[df_sh["اسم المشروع"].fillna("بدون مشروع") == proj]
         ws.merge_cells(f"A{cur}:{get_column_letter(ncols)}{cur}")
@@ -940,7 +999,11 @@ def build_init_final_sheet(wb: Workbook, title: str, hdr_text: str, df_sh: pd.Da
         for ri, (_, row) in enumerate(grp.iterrows()):
             fc = CLR_ODD if ri % 2 == 0 else CLR_EVEN
             for ci, col in enumerate(cols, 1):
-                write_cell(ws, cur, ci, col, row.get(col), fc)
+                if col == "المتبقي":
+                    fml = f"={get_column_letter(i_val)}{cur}-{get_column_letter(i_red)}{cur}"
+                    write_cell(ws, cur, ci, col, fml, fc)
+                else:
+                    write_cell(ws, cur, ci, col, row.get(col), fc)
             cur += 1
         er = cur - 1
         ws.merge_cells(f"A{cur}:{get_column_letter(i_val - 1)}{cur}")
@@ -956,9 +1019,16 @@ def build_init_final_sheet(wb: Workbook, title: str, hdr_text: str, df_sh: pd.Da
             cc.fill, cc.border = _fill(CLR_TOTAL), _border()
             if ci == i_val:
                 cc.value = f"=SUM({get_column_letter(i_val)}{sr}:{get_column_letter(i_val)}{er})"
-                cc.number_format = "#,##0.00"
-                cc.font = Font(bold=True)
-                proj_tots.append(f"{get_column_letter(i_val)}{cur}")
+                cc.number_format, cc.font = "#,##0.00", Font(bold=True)
+                proj_tots_val.append(f"{get_column_letter(i_val)}{cur}")
+            elif ci == i_red:
+                cc.value = f"=SUM({get_column_letter(i_red)}{sr}:{get_column_letter(i_red)}{er})"
+                cc.number_format, cc.font = "#,##0.00", Font(bold=True)
+                proj_tots_red.append(f"{get_column_letter(i_red)}{cur}")
+            elif ci == i_rem:
+                cc.value = f"=SUM({get_column_letter(i_rem)}{sr}:{get_column_letter(i_rem)}{er})"
+                cc.number_format, cc.font = "#,##0.00", Font(bold=True)
+                proj_tots_rem.append(f"{get_column_letter(i_rem)}{cur}")
         cur += 1
 
     ws.merge_cells(f"A{cur}:{get_column_letter(i_val - 1)}{cur}")
@@ -971,11 +1041,16 @@ def build_init_final_sheet(wb: Workbook, title: str, hdr_text: str, df_sh: pd.Da
     )
     for ci in range(i_val, ncols + 1):
         gg = ws.cell(cur, ci)
-        gg.fill, gg.border = _fill(CLR_GRAND), _border("medium")
+        gg.fill, gg.border, gg.font = _fill(CLR_GRAND), _border("medium"), Font(bold=True, size=10)
         if ci == i_val:
-            gg.value = f"=SUM({','.join(proj_tots)})" if proj_tots else 0.0
+            gg.value = f"=SUM({','.join(proj_tots_val)})" if proj_tots_val else 0.0
             gg.number_format = "#,##0.00"
-            gg.font = Font(bold=True, size=10)
+        elif ci == i_red:
+            gg.value = f"=SUM({','.join(proj_tots_red)})" if proj_tots_red else 0.0
+            gg.number_format = "#,##0.00"
+        elif ci == i_rem:
+            gg.value = f"=SUM({','.join(proj_tots_rem)})" if proj_tots_rem else 0.0
+            gg.number_format = "#,##0.00"
     for col in ws.columns:
         max_len = max((len(str(c.value or "")) for c in col), default=10)
         ws.column_dimensions[get_column_letter(col[0].column)].width = max(max_len + 5, 17)
@@ -1183,10 +1258,7 @@ def build_raw_checks_sheet(wb: Workbook, title: str, df_sh: pd.DataFrame) -> boo
 
 def _add_init_final_sheets(wb: Workbook, df: pd.DataFrame, used_titles: set[str]) -> None:
     for currency in ("EGP", "USD"):
-        df_cur = df[df["عملة خطاب الضمان"] == currency].copy()
-        df_sh_cur = df_cur[
-            df_cur["الغرض من اصدار خطاب ضمان"].fillna("").astype(str).str.strip().isin(PURPOSES_INIT_FINAL)
-        ].copy()
+        df_sh_cur = classify_guarantees(df, currency=currency)["init_final"]
         if df_sh_cur.empty:
             continue
         for bank in df_sh_cur["البنك المصدر"].fillna("غير محدد").unique():
@@ -1201,11 +1273,7 @@ def _add_init_final_sheets(wb: Workbook, df: pd.DataFrame, used_titles: set[str]
 
 
 def _add_checks_sheet(wb: Workbook, df: pd.DataFrame, used_titles: set[str]) -> None:
-    df_adv = df[
-        (df["عملة خطاب الضمان"] == "EGP")
-        & (~df["الغرض من اصدار خطاب ضمان"].fillna("").astype(str).str.strip().isin(PURPOSES_INIT_FINAL))
-    ].copy()
-    df_abc_group = df_adv[df_adv["البنك المصدر"].isin(BANK_ABC_GROUP)].copy()
+    df_abc_group = classify_guarantees(df, currency="EGP")["checks"]
     chk_title = safe_sheet_title("EGP شيكات ضمان", used_titles)
     if not build_raw_checks_sheet(wb, title=chk_title, df_sh=df_abc_group):
         used_titles.discard(chk_title)
@@ -1213,15 +1281,9 @@ def _add_checks_sheet(wb: Workbook, df: pd.DataFrame, used_titles: set[str]) -> 
 
 def _add_letter_sheets(wb: Workbook, df: pd.DataFrame, used_titles: set[str]) -> None:
     for currency in ("EGP", "USD"):
-        df_adv = df[
-            (df["عملة خطاب الضمان"] == currency)
-            & (~df["الغرض من اصدار خطاب ضمان"].fillna("").astype(str).str.strip().isin(PURPOSES_INIT_FINAL))
-        ].copy()
-        df_pool = df_adv[~df_adv["البنك المصدر"].isin(BANK_ABC_GROUP)].copy()
-        if df_pool.empty:
-            continue
-
-        df_active, df_finished = split_by_letter_remainder(df_pool)
+        cls = classify_guarantees(df, currency=currency)
+        df_active = cls["active_letters"]
+        df_finished = cls["finished_letters"]
         fin_title = safe_sheet_title(f"{currency} خطابات ضمان - منتهيه", used_titles)
         if not build_adv_deduct_sheet(
             wb,
@@ -1908,20 +1970,35 @@ def _render_letters_explorer(classified: dict[str, pd.DataFrame]) -> None:
             st.info("لا توجد خطابات تأمين ابتدائي أو نهائي.")
             return
 
-        c1, c2, c3 = st.columns([1.1, 1.1, 1.4], gap="small")
+        c1, c2, c3, c4 = st.columns([1.0, 1.0, 1.0, 1.3], gap="small")
         with c1:
             banks = sorted({str(b) for b in init_df["البنك المصدر"].dropna().unique()})
             bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_init_bank")
         with c2:
             purpose_choice = st.selectbox("الغرض", options=["الكل", *PURPOSES_INIT_FINAL], key="gr_init_purpose")
         with c3:
+            init_view_mode = st.selectbox(
+                "طريقة العرض",
+                options=["ملخص لكل خطاب", "تفاصيل الحركات"],
+                key="gr_init_view",
+            )
+        with c4:
             search_q = st.text_input("بحث سريع (الشركة / المشروع / رقم الخطاب)", key="gr_init_search")
 
         work = init_df.copy()
         if bank_choice != "الكل":
             work = work[work["البنك المصدر"] == bank_choice]
         if purpose_choice != "الكل":
-            work = work[work["الغرض من اصدار خطاب ضمان"].astype(str).str.strip() == purpose_choice]
+            norm_target = _normalize_arabic_text(purpose_choice)
+            row_match = work["الغرض من اصدار خطاب ضمان"].map(
+                lambda v: norm_target in _normalize_arabic_text(v)
+            )
+            matched_letters = set(work.loc[row_match, "رقم خطاب الضمان"].dropna().astype(str))
+            if matched_letters:
+                sibling_match = work["رقم خطاب الضمان"].notna() & work["رقم خطاب الضمان"].astype(str).isin(matched_letters)
+                work = work[row_match | sibling_match]
+            else:
+                work = work[row_match]
         if search_q and search_q.strip():
             q = search_q.strip()
             work = work[
@@ -1934,18 +2011,32 @@ def _render_letters_explorer(classified: dict[str, pd.DataFrame]) -> None:
             st.info("لا توجد خطابات تأمين مطابقة.")
             return
 
-        init_cols = [
-            "companyname",
-            "اسم المشروع",
-            "رقم خطاب الضمان",
-            "البنك المصدر",
-            "قيمة خطاب الضمان الحالية",
-            "الغرض من اصدار خطاب ضمان",
-            "عملة خطاب الضمان",
-            "رابط نسخة الضمان",
-        ]
-        disp, col_cfg = _format_table_for_display(work, init_cols, HEADERS_S1)
-        render_selectable_dataframe(disp, key="gr_init_final_tbl", column_config=col_cfg, hide_index=True)
+        if init_view_mode == "ملخص لكل خطاب":
+            summary_df = build_letter_summary_dataframe(work)
+            col_cfg = {"نسخة الضمان": st.column_config.LinkColumn(label="نسخة الضمان", display_text="🔗 فتح")}
+            render_selectable_dataframe(
+                summary_df,
+                key="gr_init_summary_tbl",
+                column_config=col_cfg,
+                hide_index=True,
+            )
+        else:
+            init_cols = [
+                "companyname",
+                "اسم المشروع",
+                "رقم خطاب الضمان",
+                "البنك المصدر",
+                "نوع الضمان",
+                "قيمة خطاب الضمان الحالية",
+                "قيمه ما تم تخفيضه في خطاب ضمان",
+                "المتبقي",
+                "الغرض من اصدار خطاب ضمان",
+                "عملة خطاب الضمان",
+                "رابط نسخة الضمان",
+            ]
+            rename_map = {**HEADERS_S1, "نوع الضمان": "نوع الضمان"}
+            disp, col_cfg = _format_table_for_display(work, init_cols, rename_map)
+            render_selectable_dataframe(disp, key="gr_init_final_tbl", column_config=col_cfg, hide_index=True)
 
 
 def _render_guarantee_type_editor(conn: Client, df_filtered: pd.DataFrame) -> None:
