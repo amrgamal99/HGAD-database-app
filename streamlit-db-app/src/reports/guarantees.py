@@ -19,6 +19,8 @@ from supabase import Client
 from components.selectable_dataframe import render_selectable_dataframe
 
 EXCEL_FILE_NAME = "تقرير_شامل_لكل_خطابات_الضمان.xlsx"
+LETTERS_EXCEL_FILE_NAME = "تقرير_خطابات_الضمان.xlsx"
+CHECKS_EXCEL_FILE_NAME = "تقرير_شيكات_الضمان.xlsx"
 
 CLR_HEADER = "1F4E79"
 CLR_PROJECT = "D6E4F0"
@@ -1108,15 +1110,7 @@ def build_raw_checks_sheet(wb: Workbook, title: str, df_sh: pd.DataFrame) -> boo
     return True
 
 
-def build_guarantees_excel_bytes(df: pd.DataFrame) -> bytes:
-    """Build the multi-sheet RTL guarantees workbook in memory and return .xlsx bytes."""
-    if df is None or df.empty:
-        return b""
-
-    wb = Workbook()
-    wb.remove(wb.active)
-    used_titles: set[str] = set()
-
+def _add_init_final_sheets(wb: Workbook, df: pd.DataFrame, used_titles: set[str]) -> None:
     for currency in ("EGP", "USD"):
         df_cur = df[df["عملة خطاب الضمان"] == currency].copy()
         df_sh_cur = df_cur[
@@ -1134,18 +1128,24 @@ def build_guarantees_excel_bytes(df: pd.DataFrame) -> bytes:
                 df_sh=df_bank,
             )
 
+
+def _add_checks_sheet(wb: Workbook, df: pd.DataFrame, used_titles: set[str]) -> None:
+    df_adv = df[
+        (df["عملة خطاب الضمان"] == "EGP")
+        & (~df["الغرض من اصدار خطاب ضمان"].fillna("").astype(str).str.strip().isin(PURPOSES_INIT_FINAL))
+    ].copy()
+    df_abc_group = df_adv[df_adv["البنك المصدر"].isin(BANK_ABC_GROUP)].copy()
+    chk_title = safe_sheet_title("EGP شيكات ضمان", used_titles)
+    if not build_raw_checks_sheet(wb, title=chk_title, df_sh=df_abc_group):
+        used_titles.discard(chk_title)
+
+
+def _add_letter_sheets(wb: Workbook, df: pd.DataFrame, used_titles: set[str]) -> None:
     for currency in ("EGP", "USD"):
         df_adv = df[
             (df["عملة خطاب الضمان"] == currency)
             & (~df["الغرض من اصدار خطاب ضمان"].fillna("").astype(str).str.strip().isin(PURPOSES_INIT_FINAL))
         ].copy()
-
-        if currency == "EGP":
-            df_abc_group = df_adv[df_adv["البنك المصدر"].isin(BANK_ABC_GROUP)].copy()
-            chk_title = safe_sheet_title("EGP شيكات ضمان", used_titles)
-            if not build_raw_checks_sheet(wb, title=chk_title, df_sh=df_abc_group):
-                used_titles.discard(chk_title)
-
         df_pool = df_adv[~df_adv["البنك المصدر"].isin(BANK_ABC_GROUP)].copy()
         if df_pool.empty:
             continue
@@ -1179,13 +1179,159 @@ def build_guarantees_excel_bytes(df: pd.DataFrame) -> bytes:
                     is_finished=False,
                 )
 
+
+def _workbook_to_bytes(wb: Workbook) -> bytes:
     if not wb.sheetnames:
         return b""
-
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)
     return buf.getvalue()
+
+
+def build_guarantee_letters_excel_bytes(df: pd.DataFrame) -> bytes:
+    """Build multi-sheet RTL workbook containing only Guarantee Letters (active, finished, init/final)."""
+    if df is None or df.empty:
+        return b""
+    wb = Workbook()
+    wb.remove(wb.active)
+    used_titles: set[str] = set()
+    _add_init_final_sheets(wb, df, used_titles)
+    _add_letter_sheets(wb, df, used_titles)
+    return _workbook_to_bytes(wb)
+
+
+def build_guarantee_checks_excel_bytes(df: pd.DataFrame) -> bytes:
+    """Build RTL workbook containing only EGP شيكات ضمان."""
+    if df is None or df.empty:
+        return b""
+    wb = Workbook()
+    wb.remove(wb.active)
+    used_titles: set[str] = set()
+    _add_checks_sheet(wb, df, used_titles)
+    return _workbook_to_bytes(wb)
+
+
+def build_guarantees_excel_bytes(df: pd.DataFrame) -> bytes:
+    """Build the combined multi-sheet RTL guarantees workbook in memory and return .xlsx bytes."""
+    if df is None or df.empty:
+        return b""
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    used_titles: set[str] = set()
+    _add_init_final_sheets(wb, df, used_titles)
+    _add_checks_sheet(wb, df, used_titles)
+    _add_letter_sheets(wb, df, used_titles)
+    return _workbook_to_bytes(wb)
+
+
+def build_letter_summary_dataframe(letters_df: pd.DataFrame) -> pd.DataFrame:
+    """Roll up multi-row guarantee letters into one clear summary row per letter."""
+    cols = [
+        "اسم الشركة",
+        "اسم المشروع",
+        "رقم الخطاب",
+        "البنك المصدر",
+        "نوع الضمان",
+        "تاريخ الإصدار",
+        "تاريخ الانتهاء",
+        "قيمة الخطاب",
+        "قيمة التخفيضات",
+        "المتبقي",
+        "نسبة التخفيض %",
+        "عدد الحركات",
+        "العملة",
+        "نسخة الضمان",
+    ]
+    if letters_df is None or letters_df.empty:
+        return pd.DataFrame(columns=cols)
+
+    work = letters_df.copy()
+    work["_letter_key"] = work["رقم خطاب الضمان"].fillna("بدون رقم").astype(str)
+    work["_cur_key"] = work["عملة خطاب الضمان"].fillna("-").astype(str)
+
+    def _first_valid_str(series: pd.Series, fallback: str = "-") -> str:
+        for val in series:
+            if pd.notna(val) and str(val).strip() not in ("", "nan", "None", "-"):
+                return str(val).strip()
+        return fallback
+
+    def _first_valid_url(series: pd.Series) -> Optional[str]:
+        for val in series:
+            if pd.notna(val):
+                s = str(val).strip()
+                if s.lower().startswith(("http://", "https://")):
+                    return s
+        return None
+
+    rows: list[dict[str, Any]] = []
+    for (letter_no, cur), grp in work.groupby(["_letter_key", "_cur_key"], sort=False):
+        company = _first_valid_str(grp["companyname"])
+        project = _first_valid_str(grp["اسم المشروع"], fallback="")
+        if not project:
+            project = _first_valid_str(grp["الجهه المسند اليها"], fallback=company)
+        bank = _first_valid_str(grp["البنك المصدر"])
+        raw_gtype = _first_valid_str(grp["نوع الضمان"], fallback="cash cover")
+        gtype_label = GTYPE_ABBR.get(raw_gtype, raw_gtype)
+
+        issue_dt = pd.to_datetime(grp["تاريخ إصدار الضمان"], errors="coerce").dropna()
+        exp_dt = pd.to_datetime(grp["تاريخ انتهاء الضمان"], errors="coerce").dropna()
+        issue_str = issue_dt.min().strftime("%Y-%m-%d") if not issue_dt.empty else ""
+        exp_str = exp_dt.max().strftime("%Y-%m-%d") if not exp_dt.empty else ""
+
+        total_val = float(grp["قيمة خطاب الضمان الحالية"].sum())
+        total_ded = float(grp["قيمه ما تم تخفيضه في خطاب ضمان"].sum())
+        remaining = total_val - total_ded
+        pct = round((total_ded / total_val * 100.0), 1) if total_val > 0 else 0.0
+
+        rows.append(
+            {
+                "اسم الشركة": company,
+                "اسم المشروع": project,
+                "رقم الخطاب": letter_no,
+                "البنك المصدر": bank,
+                "نوع الضمان": gtype_label,
+                "تاريخ الإصدار": issue_str,
+                "تاريخ الانتهاء": exp_str,
+                "قيمة الخطاب": total_val,
+                "قيمة التخفيضات": total_ded,
+                "المتبقي": remaining,
+                "نسبة التخفيض %": pct,
+                "عدد الحركات": len(grp),
+                "العملة": cur,
+                "نسخة الضمان": _first_valid_url(grp["رابط نسخة الضمان"]),
+            }
+        )
+
+    out = pd.DataFrame(rows, columns=cols)
+    return out.sort_values("المتبقي", ascending=False).reset_index(drop=True)
+
+
+def build_checks_bank_summary(checks_df: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate guarantee checks per issuing bank with counts and share percentages."""
+    cols = ["البنك المصدر", "عدد الشيكات", "الإجمالي", "النسبة %"]
+    if checks_df is None or checks_df.empty:
+        return pd.DataFrame(columns=cols)
+
+    work = checks_df.copy()
+    work["البنك المصدر"] = work["البنك المصدر"].fillna("غير محدد")
+    grand_total = float(work["قيمة خطاب الضمان الحالية"].sum())
+
+    rows: list[dict[str, Any]] = []
+    for bank, grp in work.groupby("البنك المصدر", sort=True):
+        bank_total = float(grp["قيمة خطاب الضمان الحالية"].sum())
+        pct = (bank_total / grand_total * 100.0) if grand_total > 0 else 0.0
+        rows.append(
+            {
+                "البنك المصدر": bank,
+                "عدد الشيكات": len(grp),
+                "الإجمالي": bank_total,
+                "النسبة %": pct,
+            }
+        )
+
+    return pd.DataFrame(rows, columns=cols).sort_values("الإجمالي", ascending=False).reset_index(drop=True)
 
 
 # =========================================================
@@ -1382,10 +1528,9 @@ def _format_table_for_display(df: pd.DataFrame, columns: list[str], rename_map: 
     return out, col_cfg
 
 
-def _render_kpi_grid(classified: dict[str, pd.DataFrame], currency: Optional[str]) -> None:
+def _render_letters_kpi_grid(classified: dict[str, pd.DataFrame], currency: Optional[str]) -> None:
     active_df = classified["active_letters"]
     finished_df = classified["finished_letters"]
-    checks_df = classified["checks"]
     init_df = classified["init_final"]
 
     unit = currency or ""
@@ -1395,18 +1540,14 @@ def _render_kpi_grid(classified: dict[str, pd.DataFrame], currency: Optional[str
     ded_pct = (active_ded / active_total * 100.0) if active_total > 0 else 0.0
     active_count = int(active_df["رقم خطاب الضمان"].dropna().nunique()) if not active_df.empty else 0
 
-    checks_total = float(checks_df["قيمة خطاب الضمان الحالية"].sum()) if not checks_df.empty else 0.0
     init_total = float(init_df["قيمة خطاب الضمان الحالية"].sum()) if not init_df.empty else 0.0
-    fin_total = float(finished_df["قيمة خطاب الضمان الحالية"].sum()) if not finished_df.empty else 0.0
     fin_count = int(finished_df["رقم خطاب الضمان"].dropna().nunique()) if not finished_df.empty else 0
 
     cards = [
         ("إجمالي الخطابات السارية", _fmt_money(active_total, unit), f"{active_count:,} خطاب ساري", False),
         ("إجمالي التخفيضات", _fmt_money(active_ded, unit), f"نسبة التخفيض: {ded_pct:.1f}%", False),
-        ("صافي الالتزام القائم (المتبقي)", _fmt_money(active_rem, unit), "الالتزام المفتوح حاليًا", True),
-        ("إجمالي شيكات الضمان", _fmt_money(checks_total, "EGP" if not checks_df.empty else unit), f"{len(checks_df):,} شيك", False),
-        ("تأمين ابتدائي ونهائي", _fmt_money(init_total, unit), f"{len(init_df):,} خطاب تأمين", False),
-        ("الخطابات المنتهية", f"{fin_count:,} خطاب", f"بقيمة أصلية {_fmt_money(fin_total, unit)}", False),
+        ("صافي الالتزام القائم (المتبقي)", _fmt_money(active_rem, unit), "الرصيد المفتوح حاليًا", True),
+        ("تأمين ابتدائي ونهائي", _fmt_money(init_total, unit), f"{len(init_df):,} تأمين • {fin_count:,} خطاب منتهي", False),
     ]
 
     cards_html = "".join(
@@ -1423,101 +1564,56 @@ def _render_kpi_grid(classified: dict[str, pd.DataFrame], currency: Optional[str
         st.caption("ملاحظة: عند اختيار «الكل» في العملة، يتم تجميع الأرقام عبر العملات؛ اختر EGP أو USD من الأعلى لقراءة دقيقة لكل عملة.")
 
 
-def _render_overview_tab(df_filtered: pd.DataFrame, classified: dict[str, pd.DataFrame]) -> None:
-    alerts_df = build_expiry_alerts(df_filtered)
-    if alerts_df.empty:
-        st.markdown(
-            '<div class="gr-alert-banner is-ok">✅ لا توجد خطابات منتهية أو قريبة من الانتهاء خلال الـ 90 يومًا القادمة.</div>',
-            unsafe_allow_html=True,
-        )
-    else:
-        expired_cnt = int((alerts_df["الأيام المتبقية"] < 0).sum())
-        urgent_cnt = int(((alerts_df["الأيام المتبقية"] >= 0) & (alerts_df["الأيام المتبقية"] <= 30)).sum())
-        upcoming_cnt = int((alerts_df["الأيام المتبقية"] > 30).sum())
-        st.markdown(
-            _flatten_html(
-                f'<div class="gr-alert-banner">⏰ رادار انتهاء الصلاحية: '
-                f'منتهي ({expired_cnt}) • عاجل خلال 30 يوم ({urgent_cnt}) • خلال 31–90 يوم ({upcoming_cnt})</div>'
-            ),
-            unsafe_allow_html=True,
-        )
-        with st.expander(f"عرض تفاصيل تنبيهات الانتهاء ({len(alerts_df)})", expanded=expired_cnt + urgent_cnt > 0):
-            render_selectable_dataframe(alerts_df, key="guarantees_expiry_alerts_tbl", hide_index=True)
-
-    active_df = classified["active_letters"]
-    st.markdown('<h3 class="hsec">🏦 توزيع الالتزامات القائمة حسب البنك</h3>', unsafe_allow_html=True)
+def _render_bank_exposure_cards(active_df: pd.DataFrame) -> None:
     bank_summary = build_bank_summary(active_df)
     if bank_summary.empty:
-        st.info("لا توجد خطابات سارية لعرض توزيع البنوك.")
-    else:
-        cards_html = []
-        for _, row in bank_summary.iterrows():
-            pct = min(max(float(row["نسبة التخفيض"]), 0.0), 100.0)
-            cards_html.append(
-                f'<div class="gr-bank-card">'
-                f'<div class="gr-bank-top">'
-                f'<span class="gr-bank-name">{html.escape(str(row["البنك المصدر"]))}</span>'
-                f'<span class="gr-pill">{html.escape(str(row["العملة"]))} • {int(row["عدد الخطابات"]):,} خطاب</span>'
-                f"</div>"
-                f'<div class="gr-bank-rem">{float(row["صافي المتبقي"]):,.2f}</div>'
-                f'<div class="gr-progress-track"><div class="gr-progress-fill" style="width:{pct:.1f}%"></div></div>'
-                f'<div class="gr-bank-meta">'
-                f'<span>تخفيض: {pct:.1f}%</span>'
-                f'<span>Cash Cover: {float(row["Cash Cover"]):,.0f} | تسهيلات: {float(row["تسهيلات"]):,.0f}</span>'
-                f"</div>"
-                f"</div>"
-            )
-        st.markdown(_flatten_html(f'<div class="gr-bank-grid">{"".join(cards_html)}</div>'), unsafe_allow_html=True)
+        return
 
-        cash_total = float(active_df.loc[active_df["نوع الضمان"] == "cash cover", "المتبقي"].sum())
-        fac_total = float(active_df.loc[active_df["نوع الضمان"] == "تسهيلات", "المتبقي"].sum())
-        both = cash_total + fac_total
-        cash_pct = (cash_total / both * 100.0) if both > 0 else 50.0
-        fac_pct = 100.0 - cash_pct
-        st.markdown(
-            _flatten_html(
-                f"""
-                <div class="gr-bank-card" style="margin-top:6px;">
-                    <div class="gr-bank-top">
-                        <span class="gr-bank-name">نسبة Cash Cover مقابل التسهيلات (من صافي المتبقي)</span>
-                        <span class="gr-pill">Cash Cover {cash_pct:.1f}% • تسهيلات {fac_pct:.1f}%</span>
-                    </div>
-                    <div class="gr-split-bar">
-                        <div class="gr-split-cash" style="width:{cash_pct:.1f}%"></div>
-                        <div class="gr-split-fac" style="width:{fac_pct:.1f}%"></div>
-                    </div>
-                    <div class="gr-bank-meta">
-                        <span>Cash Cover: {cash_total:,.2f}</span>
-                        <span>تسهيلات: {fac_total:,.2f}</span>
-                    </div>
-                </div>
-                """
-            ),
-            unsafe_allow_html=True,
-        )
-
-    checks_df = classified["checks"]
-    if not checks_df.empty:
-        st.markdown('<h3 class="hsec">📅 ملخص شيكات الضمان حسب السنة</h3>', unsafe_allow_html=True)
-        yr_series = pd.to_datetime(checks_df["تاريخ إصدار الضمان"], errors="coerce").dt.year
-        yr_cards = []
-        for yr in (2024, 2025, 2026):
-            sub = checks_df[yr_series == yr]
-            yr_cards.append(
-                (f"إجمالي {yr}", f"{float(sub['قيمة خطاب الضمان الحالية'].sum()):,.2f} EGP", f"{len(sub):,} شيك", False)
-            )
-        yr_cards.append(
-            ("الإجمالي الكلي", f"{float(checks_df['قيمة خطاب الضمان الحالية'].sum()):,.2f} EGP", f"{len(checks_df):,} شيك", True)
-        )
-        yr_html = "".join(
-            f'<div class="gr-kpi-card{" is-primary" if is_pri else ""}">'
-            f'<div class="gr-kpi-label">{html.escape(lbl)}</div>'
-            f'<div class="gr-kpi-value">{html.escape(val)}</div>'
-            f'<div class="gr-kpi-sub">{html.escape(sub)}</div>'
+    cards_html = []
+    for _, row in bank_summary.iterrows():
+        pct = min(max(float(row["نسبة التخفيض"]), 0.0), 100.0)
+        cards_html.append(
+            f'<div class="gr-bank-card">'
+            f'<div class="gr-bank-top">'
+            f'<span class="gr-bank-name">{html.escape(str(row["البنك المصدر"]))}</span>'
+            f'<span class="gr-pill">{html.escape(str(row["العملة"]))} • {int(row["عدد الخطابات"]):,} خطاب</span>'
             f"</div>"
-            for lbl, val, sub, is_pri in yr_cards
+            f'<div class="gr-bank-rem">{float(row["صافي المتبقي"]):,.2f}</div>'
+            f'<div class="gr-progress-track"><div class="gr-progress-fill" style="width:{pct:.1f}%"></div></div>'
+            f'<div class="gr-bank-meta">'
+            f'<span>تخفيض: {pct:.1f}%</span>'
+            f'<span>Cash Cover: {float(row["Cash Cover"]):,.0f} | تسهيلات: {float(row["تسهيلات"]):,.0f}</span>'
+            f"</div>"
+            f"</div>"
         )
-        st.markdown(_flatten_html(f'<div class="gr-kpi-grid">{yr_html}</div>'), unsafe_allow_html=True)
+    st.markdown(_flatten_html(f'<div class="gr-bank-grid">{"".join(cards_html)}</div>'), unsafe_allow_html=True)
+
+    cash_total = float(active_df.loc[active_df["نوع الضمان"] == "cash cover", "المتبقي"].sum())
+    fac_total = float(active_df.loc[active_df["نوع الضمان"] == "تسهيلات", "المتبقي"].sum())
+    both = cash_total + fac_total
+    cash_pct = (cash_total / both * 100.0) if both > 0 else 50.0
+    fac_pct = 100.0 - cash_pct
+    st.markdown(
+        _flatten_html(
+            f"""
+            <div class="gr-bank-card" style="margin-bottom:12px;">
+                <div class="gr-bank-top">
+                    <span class="gr-bank-name">نسبة Cash Cover مقابل التسهيلات (من صافي المتبقي)</span>
+                    <span class="gr-pill">Cash Cover {cash_pct:.1f}% • تسهيلات {fac_pct:.1f}%</span>
+                </div>
+                <div class="gr-split-bar">
+                    <div class="gr-split-cash" style="width:{cash_pct:.1f}%"></div>
+                    <div class="gr-split-fac" style="width:{fac_pct:.1f}%"></div>
+                </div>
+                <div class="gr-bank-meta">
+                    <span>Cash Cover: {cash_total:,.2f}</span>
+                    <span>تسهيلات: {fac_total:,.2f}</span>
+                </div>
+            </div>
+            """
+        ),
+        unsafe_allow_html=True,
+    )
 
 
 def _render_active_letters_tab(active_df: pd.DataFrame) -> None:
@@ -1525,17 +1621,25 @@ def _render_active_letters_tab(active_df: pd.DataFrame) -> None:
         st.info("لا توجد خطابات ضمان سارية ضمن الفلاتر المحددة.")
         return
 
-    c1, c2, c3 = st.columns([1, 1, 1.4], gap="small")
+    _render_bank_exposure_cards(active_df)
+
+    c1, c2, c3, c4 = st.columns([1.15, 0.95, 1, 1.3], gap="small")
     with c1:
+        view_mode = st.selectbox(
+            "طريقة العرض",
+            options=["ملخص لكل خطاب (الأوضح)", "تفاصيل كل الحركات"],
+            key="gr_active_view_mode",
+        )
+    with c2:
         gtype_choice = st.selectbox(
             "نوع الضمان",
             options=["الكل", "Cash Cover", "تسهيلات"],
             key="gr_active_gtype",
         )
-    with c2:
+    with c3:
         banks = sorted({str(b) for b in active_df["البنك المصدر"].dropna().unique()})
         bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_active_bank")
-    with c3:
+    with c4:
         search_q = st.text_input("بحث (الشركة / المشروع / رقم الخطاب)", key="gr_active_search")
 
     work = active_df.copy()
@@ -1558,57 +1662,29 @@ def _render_active_letters_tab(active_df: pd.DataFrame) -> None:
         st.info("لا توجد خطابات مطابقة لنتيجة البحث.")
         return
 
-    work["الجهه المسند اليها"] = work["اسم المشروع"].fillna(work["companyname"]).fillna("-")
-    cols = [
-        "companyname",
-        "الجهه المسند اليها",
-        "رقم خطاب الضمان",
-        "البنك المصدر",
-        "نوع الضمان",
-        "تاريخ إصدار الضمان",
-        "تاريخ انتهاء الضمان",
-        "قيمة خطاب الضمان الحالية",
-        "قيمه ما تم تخفيضه في خطاب ضمان",
-        "المتبقي",
-        "عملة خطاب الضمان",
-        "رابط نسخة الضمان",
-    ]
-    rename_map = {**HEADERS_S2, "نوع الضمان": "نوع الضمان"}
-    disp, col_cfg = _format_table_for_display(work, cols, rename_map)
-    render_selectable_dataframe(disp, key="gr_active_letters_tbl", column_config=col_cfg, hide_index=True)
-
-
-def _render_checks_tab(checks_df: pd.DataFrame) -> None:
-    if checks_df.empty:
-        st.info("لا توجد شيكات ضمان ضمن الفلاتر المحددة.")
-        return
-
-    work = checks_df.copy()
-    work["اسم المشروع"] = work["الجهه المسند اليها"].where(
-        work["الجهه المسند اليها"].notna() & (work["الجهه المسند اليها"].astype(str).str.strip() != ""),
-        work["اسم المشروع"],
-    )
-    work["اسم المشروع"] = work["اسم المشروع"].fillna(work["companyname"]).fillna("-")
-
-    c1, c2 = st.columns(2, gap="small")
-    with c1:
-        banks = sorted({str(b) for b in work["البنك المصدر"].dropna().unique()})
-        bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_checks_bank")
-    with c2:
-        years = sorted({int(y) for y in pd.to_datetime(work["تاريخ إصدار الضمان"], errors="coerce").dt.year.dropna().unique()})
-        year_choice = st.selectbox("السنة", options=["الكل", *[str(y) for y in years]], key="gr_checks_year")
-
-    if bank_choice != "الكل":
-        work = work[work["البنك المصدر"] == bank_choice]
-    if year_choice != "الكل":
-        work = work[pd.to_datetime(work["تاريخ إصدار الضمان"], errors="coerce").dt.year == int(year_choice)]
-
-    if work.empty:
-        st.info("لا توجد شيكات ضمان مطابقة.")
-        return
-
-    disp, col_cfg = _format_table_for_display(work, COLS_S3, HEADERS_S3)
-    render_selectable_dataframe(disp, key="gr_checks_tbl", column_config=col_cfg, hide_index=True)
+    if view_mode == "ملخص لكل خطاب (الأوضح)":
+        summary_df = build_letter_summary_dataframe(work)
+        col_cfg = {"نسخة الضمان": st.column_config.LinkColumn(label="نسخة الضمان", display_text="🔗 فتح")}
+        render_selectable_dataframe(summary_df, key="gr_active_letters_summary_tbl", column_config=col_cfg, hide_index=True)
+    else:
+        work["الجهه المسند اليها"] = work["اسم المشروع"].fillna(work["companyname"]).fillna("-")
+        cols = [
+            "companyname",
+            "الجهه المسند اليها",
+            "رقم خطاب الضمان",
+            "البنك المصدر",
+            "نوع الضمان",
+            "تاريخ إصدار الضمان",
+            "تاريخ انتهاء الضمان",
+            "قيمة خطاب الضمان الحالية",
+            "قيمه ما تم تخفيضه في خطاب ضمان",
+            "المتبقي",
+            "عملة خطاب الضمان",
+            "رابط نسخة الضمان",
+        ]
+        rename_map = {**HEADERS_S2, "نوع الضمان": "نوع الضمان"}
+        disp, col_cfg = _format_table_for_display(work, cols, rename_map)
+        render_selectable_dataframe(disp, key="gr_active_letters_tbl", column_config=col_cfg, hide_index=True)
 
 
 def _render_init_final_tab(init_df: pd.DataFrame) -> None:
@@ -1616,18 +1692,27 @@ def _render_init_final_tab(init_df: pd.DataFrame) -> None:
         st.info("لا توجد خطابات تأمين ابتدائي أو نهائي ضمن الفلاتر المحددة.")
         return
 
-    c1, c2 = st.columns(2, gap="small")
+    c1, c2, c3 = st.columns([1, 1, 1.3], gap="small")
     with c1:
         purpose_choice = st.selectbox("الغرض", options=["الكل", *PURPOSES_INIT_FINAL], key="gr_init_purpose")
     with c2:
         banks = sorted({str(b) for b in init_df["البنك المصدر"].dropna().unique()})
         bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_init_bank")
+    with c3:
+        search_q = st.text_input("بحث (الشركة / المشروع / رقم الخطاب)", key="gr_init_search")
 
     work = init_df.copy()
     if purpose_choice != "الكل":
         work = work[work["الغرض من اصدار خطاب ضمان"].astype(str).str.strip() == purpose_choice]
     if bank_choice != "الكل":
         work = work[work["البنك المصدر"] == bank_choice]
+    if search_q and search_q.strip():
+        q = search_q.strip()
+        work = work[
+            work["companyname"].astype(str).str.contains(q, case=False, na=False, regex=False)
+            | work["اسم المشروع"].astype(str).str.contains(q, case=False, na=False, regex=False)
+            | work["رقم خطاب الضمان"].astype(str).str.contains(q, case=False, na=False, regex=False)
+        ]
 
     if work.empty:
         st.info("لا توجد خطابات تأمين مطابقة.")
@@ -1637,16 +1722,43 @@ def _render_init_final_tab(init_df: pd.DataFrame) -> None:
     render_selectable_dataframe(disp, key="gr_init_final_tbl", column_config=col_cfg, hide_index=True)
 
 
-def _render_finished_tab(finished_df: pd.DataFrame) -> None:
+def _render_finished_and_alerts_tab(df_filtered: pd.DataFrame, finished_df: pd.DataFrame) -> None:
+    alerts_df = build_expiry_alerts(df_filtered)
+    if alerts_df.empty:
+        st.markdown(
+            '<div class="gr-alert-banner is-ok">✅ لا توجد خطابات منتهية أو قريبة من الانتهاء خلال الـ 90 يومًا القادمة.</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        expired_cnt = int((alerts_df["الأيام المتبقية"] < 0).sum())
+        urgent_cnt = int(((alerts_df["الأيام المتبقية"] >= 0) & (alerts_df["الأيام المتبقية"] <= 30)).sum())
+        upcoming_cnt = int((alerts_df["الأيام المتبقية"] > 30).sum())
+        st.markdown(
+            _flatten_html(
+                f'<div class="gr-alert-banner">⏰ رادار انتهاء الصلاحية: '
+                f'منتهي ({expired_cnt}) • عاجل خلال 30 يوم ({urgent_cnt}) • خلال 31–90 يوم ({upcoming_cnt})</div>'
+            ),
+            unsafe_allow_html=True,
+        )
+        with st.expander(f"عرض تنبيهات انتهاء الصلاحية ({len(alerts_df)})", expanded=True):
+            render_selectable_dataframe(alerts_df, key="guarantees_expiry_alerts_tbl", hide_index=True)
+
+    st.markdown('<h3 class="hsec">✅ الخطابات المنتهية (المغلقة بالكامل)</h3>', unsafe_allow_html=True)
     if finished_df.empty:
         st.info("لا توجد خطابات منتهية (مغلقة بالكامل) ضمن الفلاتر المحددة.")
         return
 
-    c1, c2 = st.columns(2, gap="small")
+    c1, c2, c3 = st.columns([1.1, 1, 1.3], gap="small")
     with c1:
+        fin_view = st.selectbox(
+            "طريقة العرض",
+            options=["ملخص لكل خطاب (الأوضح)", "تفاصيل كل الحركات"],
+            key="gr_fin_view_mode",
+        )
+    with c2:
         banks = sorted({str(b) for b in finished_df["البنك المصدر"].dropna().unique()})
         bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_fin_bank")
-    with c2:
+    with c3:
         search_q = st.text_input("بحث (الشركة / رقم الخطاب)", key="gr_fin_search")
 
     work = finished_df.copy()
@@ -1663,9 +1775,14 @@ def _render_finished_tab(finished_df: pd.DataFrame) -> None:
         st.info("لا توجد خطابات منتهية مطابقة.")
         return
 
-    work["الجهه المسند اليها"] = work["اسم المشروع"].fillna(work["companyname"]).fillna("-")
-    disp, col_cfg = _format_table_for_display(work, COLS_S2, HEADERS_S2)
-    render_selectable_dataframe(disp, key="gr_finished_tbl", column_config=col_cfg, hide_index=True)
+    if fin_view == "ملخص لكل خطاب (الأوضح)":
+        summary_df = build_letter_summary_dataframe(work)
+        col_cfg = {"نسخة الضمان": st.column_config.LinkColumn(label="نسخة الضمان", display_text="🔗 فتح")}
+        render_selectable_dataframe(summary_df, key="gr_finished_summary_tbl", column_config=col_cfg, hide_index=True)
+    else:
+        work["الجهه المسند اليها"] = work["اسم المشروع"].fillna(work["companyname"]).fillna("-")
+        disp, col_cfg = _format_table_for_display(work, COLS_S2, HEADERS_S2)
+        render_selectable_dataframe(disp, key="gr_finished_tbl", column_config=col_cfg, hide_index=True)
 
 
 def _render_guarantee_type_editor(conn: Client, df_filtered: pd.DataFrame) -> None:
@@ -1708,14 +1825,14 @@ def _render_guarantee_type_editor(conn: Client, df_filtered: pd.DataFrame) -> No
                     st.error(f"تعذر حفظ التعديل: {exc}")
 
 
-def render_guarantees_report(
+def render_guarantee_letters_report(
     conn: Optional[Client],
     *,
     date_from: Optional[date] = DEFAULT_START_DATE,
     date_to: Optional[date] = DEFAULT_END_DATE,
-    currency: Optional[str] = None,
+    currency: Optional[str] = "EGP",
 ) -> None:
-    """Render the interactive Guarantees & Guarantee Checks report."""
+    """Render the dedicated Guarantee Letters report (خطابات الضمان)."""
     _inject_guarantees_css()
 
     if conn is None:
@@ -1735,26 +1852,26 @@ def render_guarantees_report(
         include_custom_records=True,
     )
     if df_all_filtered.empty:
-        st.info("لا توجد خطابات أو شيكات ضمان ضمن الفترة المحددة.")
+        st.info("لا توجد خطابات ضمان ضمن الفترة المحددة.")
         return
 
-    excel_bytes = build_guarantees_excel_bytes(df_all_filtered)
+    excel_bytes = build_guarantee_letters_excel_bytes(df_all_filtered)
     h_col1, h_col2 = st.columns([2.2, 1.1], gap="small")
     with h_col1:
-        st.markdown("<h2 style='text-align:right; margin:0;'>🛡️ خطابات الضمان وشيكات الضمان</h2>", unsafe_allow_html=True)
+        st.markdown("<h2 style='text-align:right; margin:0;'>🛡️ تقرير خطابات الضمان</h2>", unsafe_allow_html=True)
     with h_col2:
         if excel_bytes:
             st.download_button(
-                label="📥 تنزيل التقرير الشامل (Excel متعدد الشيتات)",
+                label="📥 تنزيل Excel (خطابات الضمان)",
                 data=excel_bytes,
-                file_name=EXCEL_FILE_NAME,
+                file_name=LETTERS_EXCEL_FILE_NAME,
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                key="guarantees_full_excel_dl",
+                key="guarantee_letters_excel_dl",
                 use_container_width=True,
             )
 
     classified = classify_guarantees(df_all_filtered, currency=currency)
-    _render_kpi_grid(classified, currency=currency)
+    _render_letters_kpi_grid(classified, currency=currency)
 
     df_view_scope = (
         df_all_filtered[df_all_filtered["عملة خطاب الضمان"] == currency].copy()
@@ -1762,25 +1879,163 @@ def render_guarantees_report(
         else df_all_filtered
     )
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    tab1, tab2, tab3 = st.tabs(
         [
-            "📊 لوحة المتابعة والبنوك",
             "📜 الخطابات السارية",
-            "💳 شيكات الضمان",
             "🛡️ تأمين ابتدائي ونهائي",
-            "✅ الخطابات المنتهية",
+            "✅ المنتهية والتنبيهات",
         ]
     )
 
     with tab1:
-        _render_overview_tab(df_view_scope, classified)
-    with tab2:
         _render_active_letters_tab(classified["active_letters"])
-    with tab3:
-        _render_checks_tab(classified["checks"])
-    with tab4:
+    with tab2:
         _render_init_final_tab(classified["init_final"])
-    with tab5:
-        _render_finished_tab(classified["finished_letters"])
+    with tab3:
+        _render_finished_and_alerts_tab(df_view_scope, classified["finished_letters"])
 
     _render_guarantee_type_editor(conn, df_view_scope)
+
+
+def render_guarantee_checks_report(
+    conn: Optional[Client],
+    *,
+    date_from: Optional[date] = DEFAULT_START_DATE,
+    date_to: Optional[date] = DEFAULT_END_DATE,
+) -> None:
+    """Render the dedicated Guarantee Checks report (شيكات الضمان)."""
+    _inject_guarantees_css()
+
+    if conn is None:
+        st.error("تعذر الاتصال بقاعدة البيانات.")
+        return
+
+    try:
+        raw_df = fetch_guarantees_raw(conn)
+    except Exception as exc:
+        st.error(f"تعذر تحميل بيانات شيكات الضمان: {exc}")
+        return
+
+    df_all_filtered = prepare_guarantees_dataframe(
+        raw_df,
+        date_from=date_from,
+        date_to=date_to,
+        include_custom_records=True,
+    )
+    if df_all_filtered.empty:
+        st.info("لا توجد شيكات ضمان ضمن الفترة المحددة.")
+        return
+
+    checks_df = classify_guarantees(df_all_filtered, currency="EGP")["checks"]
+    excel_bytes = build_guarantee_checks_excel_bytes(df_all_filtered)
+
+    h_col1, h_col2 = st.columns([2.2, 1.1], gap="small")
+    with h_col1:
+        st.markdown("<h2 style='text-align:right; margin:0;'>🏦 تقرير شيكات الضمان</h2>", unsafe_allow_html=True)
+    with h_col2:
+        if excel_bytes:
+            st.download_button(
+                label="📥 تنزيل Excel (شيكات الضمان)",
+                data=excel_bytes,
+                file_name=CHECKS_EXCEL_FILE_NAME,
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                key="guarantee_checks_excel_dl",
+                use_container_width=True,
+            )
+
+    if checks_df.empty:
+        st.info("لا توجد شيكات ضمان ضمن الفترة المحددة.")
+        return
+
+    yr_series = pd.to_datetime(checks_df["تاريخ إصدار الضمان"], errors="coerce").dt.year
+    yr_cards: list[tuple[str, str, str, bool]] = [
+        (
+            "الإجمالي الكلي لشيكات الضمان",
+            f"{float(checks_df['قيمة خطاب الضمان الحالية'].sum()):,.2f} EGP",
+            f"{len(checks_df):,} شيك ضمان",
+            True,
+        )
+    ]
+    for yr in (2024, 2025, 2026):
+        sub = checks_df[yr_series == yr]
+        yr_cards.append(
+            (f"إجمالي عام {yr}", f"{float(sub['قيمة خطاب الضمان الحالية'].sum()):,.2f} EGP", f"{len(sub):,} شيك", False)
+        )
+    yr_html = "".join(
+        f'<div class="gr-kpi-card{" is-primary" if is_pri else ""}">'
+        f'<div class="gr-kpi-label">{html.escape(lbl)}</div>'
+        f'<div class="gr-kpi-value">{html.escape(val)}</div>'
+        f'<div class="gr-kpi-sub">{html.escape(sub)}</div>'
+        f"</div>"
+        for lbl, val, sub, is_pri in yr_cards
+    )
+    st.markdown(_flatten_html(f'<div class="gr-kpi-grid">{yr_html}</div>'), unsafe_allow_html=True)
+
+    bank_summary = build_checks_bank_summary(checks_df)
+    if not bank_summary.empty:
+        bank_cards = []
+        for _, row in bank_summary.iterrows():
+            pct = min(max(float(row["النسبة %"]), 0.0), 100.0)
+            bank_cards.append(
+                f'<div class="gr-bank-card">'
+                f'<div class="gr-bank-top">'
+                f'<span class="gr-bank-name">{html.escape(str(row["البنك المصدر"]))}</span>'
+                f'<span class="gr-pill">{int(row["عدد الشيكات"]):,} شيك • {pct:.1f}%</span>'
+                f"</div>"
+                f'<div class="gr-bank-rem">{float(row["الإجمالي"]):,.2f} EGP</div>'
+                f'<div class="gr-progress-track"><div class="gr-progress-fill" style="width:{pct:.1f}%"></div></div>'
+                f"</div>"
+            )
+        st.markdown(_flatten_html(f'<div class="gr-bank-grid">{"".join(bank_cards)}</div>'), unsafe_allow_html=True)
+
+    work = checks_df.copy()
+    work["اسم المشروع"] = work["الجهه المسند اليها"].where(
+        work["الجهه المسند اليها"].notna() & (work["الجهه المسند اليها"].astype(str).str.strip() != ""),
+        work["اسم المشروع"],
+    )
+    work["اسم المشروع"] = work["اسم المشروع"].fillna(work["companyname"]).fillna("-")
+
+    c1, c2, c3 = st.columns([1, 0.9, 1.4], gap="small")
+    with c1:
+        banks = sorted({str(b) for b in work["البنك المصدر"].dropna().unique()})
+        bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_checks_bank")
+    with c2:
+        years = sorted({int(y) for y in pd.to_datetime(work["تاريخ إصدار الضمان"], errors="coerce").dt.year.dropna().unique()})
+        year_choice = st.selectbox("السنة", options=["الكل", *[str(y) for y in years]], key="gr_checks_year")
+    with c3:
+        search_q = st.text_input("بحث (الشركة / المشروع / رقم الشيك)", key="gr_checks_search")
+
+    if bank_choice != "الكل":
+        work = work[work["البنك المصدر"] == bank_choice]
+    if year_choice != "الكل":
+        work = work[pd.to_datetime(work["تاريخ إصدار الضمان"], errors="coerce").dt.year == int(year_choice)]
+    if search_q and search_q.strip():
+        q = search_q.strip()
+        work = work[
+            work["companyname"].astype(str).str.contains(q, case=False, na=False, regex=False)
+            | work["اسم المشروع"].astype(str).str.contains(q, case=False, na=False, regex=False)
+            | work["رقم خطاب الضمان"].astype(str).str.contains(q, case=False, na=False, regex=False)
+        ]
+
+    if work.empty:
+        st.info("لا توجد شيكات ضمان مطابقة لنتيجة البحث.")
+        return
+
+    disp, col_cfg = _format_table_for_display(work, COLS_S3, HEADERS_S3)
+    render_selectable_dataframe(disp, key="gr_checks_tbl", column_config=col_cfg, hide_index=True)
+
+
+def render_guarantees_report(
+    conn: Optional[Client],
+    *,
+    date_from: Optional[date] = DEFAULT_START_DATE,
+    date_to: Optional[date] = DEFAULT_END_DATE,
+    currency: Optional[str] = "EGP",
+) -> None:
+    """Backward-compatible entry point delegating to render_guarantee_letters_report."""
+    render_guarantee_letters_report(
+        conn,
+        date_from=date_from,
+        date_to=date_to,
+        currency=currency,
+    )

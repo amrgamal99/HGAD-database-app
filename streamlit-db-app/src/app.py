@@ -54,7 +54,8 @@ import components.filters as _filters_mod
 if (
     "search_query" not in inspect.signature(_filters_mod.create_company_dropdown).parameters
     or not hasattr(_filters_mod, "FINANCIAL_REPORT_KEYS")
-    or "guarantees" not in _filters_mod.FINANCIAL_REPORT_KEYS
+    or "guarantee_letters" not in _filters_mod.FINANCIAL_REPORT_KEYS
+    or "guarantee_checks" not in _filters_mod.FINANCIAL_REPORT_KEYS
 ):
     _filters_mod = importlib.reload(_filters_mod)
 
@@ -83,9 +84,14 @@ from reports.checks import (
     render_checks_report,
 )
 import reports.guarantees as _guarantees_mod
+if not hasattr(_guarantees_mod, "render_guarantee_letters_report") or not hasattr(
+    _guarantees_mod, "render_guarantee_checks_report"
+):
+    _guarantees_mod = importlib.reload(_guarantees_mod)
 GUARANTEE_DEFAULT_START_DATE = _guarantees_mod.DEFAULT_START_DATE
 GUARANTEE_DEFAULT_END_DATE = _guarantees_mod.DEFAULT_END_DATE
-render_guarantees_report = _guarantees_mod.render_guarantees_report
+render_guarantee_letters_report = _guarantees_mod.render_guarantee_letters_report
+render_guarantee_checks_report = _guarantees_mod.render_guarantee_checks_report
 
 # =========================================================
 # Paths / Assets
@@ -1620,21 +1626,21 @@ def main() -> None:
                             format_func=lambda purpose: purpose if purpose is not None else "الكل",
                             key="checks_search_purpose",
                         )
-            elif report_key == "guarantees":
+            elif report_key == "guarantee_letters":
                 st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
                 fc1, fc2, fc3 = st.columns([1, 1, 1], gap="small")
                 with fc1:
                     sidebar_date_from = st.date_input(
                         "من تاريخ",
                         value=GUARANTEE_DEFAULT_START_DATE,
-                        key="guarantees_from",
+                        key="guarantee_letters_from",
                         format="DD/MM/YYYY",
                     )
                 with fc2:
                     sidebar_date_to = st.date_input(
                         "إلى تاريخ",
                         value=GUARANTEE_DEFAULT_END_DATE,
-                        key="guarantees_to",
+                        key="guarantee_letters_to",
                         format="DD/MM/YYYY",
                     )
                 with fc3:
@@ -1643,6 +1649,23 @@ def main() -> None:
                         options=["EGP", "USD", "الكل"],
                         index=0,
                         key="guarantees_currency",
+                    )
+            elif report_key == "guarantee_checks":
+                st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
+                fc1, fc2 = st.columns(2, gap="small")
+                with fc1:
+                    sidebar_date_from = st.date_input(
+                        "من تاريخ",
+                        value=GUARANTEE_DEFAULT_START_DATE,
+                        key="guarantee_checks_from",
+                        format="DD/MM/YYYY",
+                    )
+                with fc2:
+                    sidebar_date_to = st.date_input(
+                        "إلى تاريخ",
+                        value=GUARANTEE_DEFAULT_END_DATE,
+                        key="guarantee_checks_to",
+                        format="DD/MM/YYYY",
                     )
 
     normalized_app_mode = " ".join(str(app_mode or "").split())
@@ -1677,12 +1700,19 @@ def main() -> None:
                 check_purpose=sidebar_check_purpose,
             )
             return
-        if report_key == "guarantees":
-            render_guarantees_report(
+        if report_key == "guarantee_letters":
+            render_guarantee_letters_report(
                 conn,
                 date_from=sidebar_date_from,
                 date_to=sidebar_date_to,
                 currency=None if guarantees_currency == "الكل" else guarantees_currency,
+            )
+            return
+        if report_key == "guarantee_checks":
+            render_guarantee_checks_report(
+                conn,
+                date_from=sidebar_date_from,
+                date_to=sidebar_date_to,
             )
             return
         return

@@ -19,8 +19,12 @@ if str(PROJECT_SRC) not in sys.path:
 
 from reports.guarantees import (
     build_bank_summary,
+    build_checks_bank_summary,
     build_expiry_alerts,
+    build_guarantee_checks_excel_bytes,
+    build_guarantee_letters_excel_bytes,
     build_guarantees_excel_bytes,
+    build_letter_summary_dataframe,
     build_smart_title,
     classify_guarantees,
     fully_decode_url,
@@ -214,8 +218,76 @@ class TestGuaranteesLogic(unittest.TestCase):
         self.assertTrue(any(f.startswith("=SUM(") for f in formulas))
         self.assertTrue(any(f.startswith('=HYPERLINK("https://') for f in formulas))
 
+    def test_split_excel_builders_and_letter_and_checks_summaries(self) -> None:
+        df = prepare_guarantees_dataframe(
+            _sample_raw_df(),
+            date_from=date(2024, 1, 1),
+            date_to=date(2027, 1, 1),
+            include_custom_records=True,
+        )
+        letters_xlsx = build_guarantee_letters_excel_bytes(df)
+        checks_xlsx = build_guarantee_checks_excel_bytes(df)
+        self.assertGreater(len(letters_xlsx), 0)
+        self.assertGreater(len(checks_xlsx), 0)
 
-def _guarantees_apptest_harness() -> None:
+        wb_letters = load_workbook(BytesIO(letters_xlsx), data_only=False)
+        wb_checks = load_workbook(BytesIO(checks_xlsx), data_only=False)
+        self.assertNotIn("EGP شيكات ضمان", wb_letters.sheetnames)
+        self.assertIn("EGP خطابات ضمان - منتهيه", wb_letters.sheetnames)
+        self.assertEqual(wb_checks.sheetnames, ["EGP شيكات ضمان"])
+
+        # Multi-row letter roll-up check
+        multi_df = pd.DataFrame(
+            [
+                {
+                    "guaranteeid": 1,
+                    "companyname": "شركة أ",
+                    "اسم المشروع": "مشروع أ",
+                    "رقم خطاب الضمان": "L-MULTI",
+                    "البنك المصدر": "NBE",
+                    "تاريخ إصدار الضمان": "2025-01-10",
+                    "تاريخ انتهاء الضمان": "2026-01-10",
+                    "قيمة خطاب الضمان الحالية": 100000.0,
+                    "قيمه ما تم تخفيضه في خطاب ضمان": 20000.0,
+                    "الغرض من اصدار خطاب ضمان": "دفعة مقدمة",
+                    "عملة خطاب الضمان": "EGP",
+                    "رابط نسخة الضمان": "https://drive.google.com/file/d/m1/view",
+                    "نوع الضمان": "تسهيلات",
+                },
+                {
+                    "guaranteeid": 2,
+                    "companyname": "شركة أ",
+                    "اسم المشروع": "مشروع أ",
+                    "رقم خطاب الضمان": "L-MULTI",
+                    "البنك المصدر": "NBE",
+                    "تاريخ إصدار الضمان": "2025-03-10",
+                    "تاريخ انتهاء الضمان": "2026-06-10",
+                    "قيمة خطاب الضمان الحالية": 50000.0,
+                    "قيمه ما تم تخفيضه في خطاب ضمان": 10000.0,
+                    "الغرض من اصدار خطاب ضمان": "دفعة مقدمة",
+                    "عملة خطاب الضمان": "EGP",
+                    "رابط نسخة الضمان": None,
+                    "نوع الضمان": "تسهيلات",
+                },
+            ]
+        )
+        prepared_multi = prepare_guarantees_dataframe(multi_df, include_custom_records=False)
+        summary = build_letter_summary_dataframe(prepared_multi)
+        self.assertEqual(len(summary), 1)
+        self.assertEqual(summary.loc[0, "رقم الخطاب"], "L-MULTI")
+        self.assertAlmostEqual(summary.loc[0, "قيمة الخطاب"], 150000.0)
+        self.assertAlmostEqual(summary.loc[0, "قيمة التخفيضات"], 30000.0)
+        self.assertAlmostEqual(summary.loc[0, "المتبقي"], 120000.0)
+        self.assertAlmostEqual(summary.loc[0, "نسبة التخفيض %"], 20.0)
+        self.assertEqual(summary.loc[0, "عدد الحركات"], 2)
+
+        egp_checks = classify_guarantees(df, currency="EGP")["checks"]
+        chk_bank_sum = build_checks_bank_summary(egp_checks)
+        self.assertFalse(chk_bank_sum.empty)
+        self.assertAlmostEqual(float(chk_bank_sum["النسبة %"].sum()), 100.0, places=2)
+
+
+def _guarantees_apptest_harness(mode: str = "letters") -> None:
     from datetime import date
     from pathlib import Path
     import sys
@@ -225,7 +297,7 @@ def _guarantees_apptest_harness() -> None:
     if str(src_dir) not in sys.path:
         sys.path.insert(0, str(src_dir))
 
-    from reports.guarantees import render_guarantees_report
+    from reports.guarantees import render_guarantee_checks_report, render_guarantee_letters_report
 
     class FakeQuery:
         def __init__(self, data):
@@ -265,19 +337,31 @@ def _guarantees_apptest_harness() -> None:
                 return FakeQuery([{"contractid": 100, "اسم المشروع": "مشروع تجريبي"}])
             return FakeQuery([])
 
-    render_guarantees_report(
-        FakeSupabase(),
-        date_from=date(2024, 1, 1),
-        date_to=date(2027, 1, 1),
-        currency="EGP",
-    )
+    if mode == "checks":
+        render_guarantee_checks_report(
+            FakeSupabase(),
+            date_from=date(2024, 1, 1),
+            date_to=date(2027, 1, 1),
+        )
+    else:
+        render_guarantee_letters_report(
+            FakeSupabase(),
+            date_from=date(2024, 1, 1),
+            date_to=date(2027, 1, 1),
+            currency="EGP",
+        )
 
 
 class TestGuaranteesReportAppTest(unittest.TestCase):
-    def test_render_guarantees_report_renders_without_exception(self) -> None:
-        at = AppTest.from_function(_guarantees_apptest_harness).run(timeout=25)
-        self.assertFalse(at.exception, f"Guarantees AppTest raised: {at.exception}")
-        self.assertGreaterEqual(len(at.tabs), 5)
+    def test_render_guarantee_letters_report_renders_without_exception(self) -> None:
+        at = AppTest.from_function(_guarantees_apptest_harness, kwargs={"mode": "letters"}).run(timeout=25)
+        self.assertFalse(at.exception, f"Letters AppTest raised: {at.exception}")
+        self.assertEqual(len(at.tabs), 3)
+
+    def test_render_guarantee_checks_report_renders_without_exception(self) -> None:
+        at = AppTest.from_function(_guarantees_apptest_harness, kwargs={"mode": "checks"}).run(timeout=25)
+        self.assertFalse(at.exception, f"Checks AppTest raised: {at.exception}")
+        self.assertEqual(len(at.tabs), 0)
 
 
 if __name__ == "__main__":

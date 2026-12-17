@@ -113,11 +113,13 @@ class TestTopBarUILayout(unittest.TestCase):
             "show_date_filters",
             inspect.signature(contract_values_mod.render_contract_values_report).parameters,
         )
-        self.assertIn("guarantees", filters_mod.FINANCIAL_REPORT_KEYS)
+        self.assertIn("guarantee_letters", filters_mod.FINANCIAL_REPORT_KEYS)
+        self.assertIn("guarantee_checks", filters_mod.FINANCIAL_REPORT_KEYS)
         app_src = (PROJECT_SRC / "app.py").read_text(encoding="utf-8")
         self.assertIn("importlib.reload(_filters_mod)", app_src)
         self.assertIn("importlib.reload(_selectable_mod)", app_src)
         self.assertIn("importlib.reload(_contract_values_mod)", app_src)
+        self.assertIn("importlib.reload(_guarantees_mod)", app_src)
 
     def test_filter_controls_render_cleanly_in_apptest(self) -> None:
         at = AppTest.from_function(_filters_harness).run(timeout=20)
