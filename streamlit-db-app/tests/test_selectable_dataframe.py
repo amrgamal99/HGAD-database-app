@@ -17,6 +17,7 @@ if str(PROJECT_SRC) not in sys.path:
 
 from components.selectable_dataframe import (
     SelectionStats,
+    _build_css,
     build_inline_selection_bar_html,
     build_sticky_status_bar_html,
     compute_selection_stats,
@@ -159,8 +160,15 @@ def _fragment_harness() -> None:
 
 class TestSelectableDataframeFragmentAppTest(unittest.TestCase):
     def test_render_selectable_dataframe_fragment_and_toggle(self) -> None:
+        css = _build_css()
+        self.assertNotIn("#217346", css)
+        self.assertNotIn("sel-sticky-bar", css)
+        self.assertIn("#2563eb", css.lower()) if "#2563eb" in css.lower() else self.assertIn("37, 99, 235", css)
+
         at = AppTest.from_function(_fragment_harness).run(timeout=20)
         self.assertFalse(at.exception, f"Initial fragment render raised: {at.exception}")
+        rendered_md = " ".join(m.value for m in at.markdown)
+        self.assertNotIn("sel-sticky-bar", rendered_md)
 
         toggle = next(cb for cb in at.checkbox if cb.key == "test_checks_tbl_col_sel_toggle")
         self.assertTrue(toggle.value)

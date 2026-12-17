@@ -664,6 +664,7 @@ def render_contract_values_report(
     project_name: Optional[str] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    show_date_filters: bool = True,
 ) -> None:
     """Render the contract values report within the financial reports mode."""
     st.markdown("<h2 style='text-align:right'>حصر قيمة العقود</h2>", unsafe_allow_html=True)
@@ -675,9 +676,10 @@ def render_contract_values_report(
     date_from_value = _normalize_manual_date(date_from) if date_from is not None else None
     date_to_value = _normalize_manual_date(date_to) if date_to is not None else None
 
-    # "من تاريخ" / "إلى تاريخ" filter widgets. Whatever the user picks here
-    # takes priority over values passed in from the caller.
-    date_from_value, date_to_value = _render_date_filters(date_from_value, date_to_value)
+    if show_date_filters:
+        # "من تاريخ" / "إلى تاريخ" filter widgets. Whatever the user picks here
+        # takes priority over values passed in from the caller.
+        date_from_value, date_to_value = _render_date_filters(date_from_value, date_to_value)
 
     try:
         df = fetch_contract_value_report_data(

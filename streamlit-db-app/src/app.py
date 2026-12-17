@@ -222,7 +222,7 @@ def _safe_filename(s: str) -> str:
 st.set_page_config(
     page_title="قاعدة البيانات والتقارير المالية | HGAD",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 st.markdown(
@@ -239,102 +239,89 @@ html, body{
   color:var(--text) !important; background:var(--bg) !important;
 }
 
-[data-testid="stSidebar"]{
-  background: linear-gradient(180deg, #0b1220, #0a1020) !important;
-  border-inline-start: 1px solid var(--line) !important;
-  min-width: 280px !important;
-  transition: all 0.3s ease !important;
+[data-testid="stAppViewContainer"] .main .block-container {
+  padding-top: 1.2rem !important;
+  padding-bottom: 2rem !important;
+  max-width: 100% !important;
 }
 
-[data-testid="stSidebar"][aria-expanded="false"]{
-  min-width: 0px !important;
-  width: 0px !important;
-  overflow: hidden !important;
-  border: none !important;
+[data-testid="stSidebar"],
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="stSidebarCollapseButton"],
+[data-testid="stExpandSidebarButton"] {
+  display: none !important;
 }
 
-[data-testid="stSidebarCollapseButton"]{
-  display: flex !important;
-  position: fixed !important;
-  z-index: 9999 !important;
-  top: 12px !important;
-  right: 12px !important;
-  background: var(--accent) !important;
-  border-radius: 50% !important;
-  width: 40px !important;
-  height: 40px !important;
-  align-items: center !important;
-  justify-content: center !important;
-  box-shadow: 0 4px 14px rgba(0,0,0,0.5) !important;
-  border: 1px solid rgba(255,255,255,0.15) !important;
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  direction: rtl;
+  padding: 6px 0 4px 0;
 }
-[data-testid="stSidebarCollapseButton"]:hover{
-  background: var(--accent-2) !important;
+.app-header-title {
+  color: #e7eefc;
+  font-weight: 900;
+  font-size: 24px;
+  margin: 0;
+  line-height: 1.25;
 }
-[data-testid="stSidebarCollapseButton"] svg{
-  fill: white !important;
-  color: white !important;
-}
-
-.last-edit-note {
-  font-size: 8px !important;
-  font-weight: 700 !important;
-  color: #9fb2d9 !important;
-  margin: 4px 0 8px 0 !important;
-  line-height: 1.1 !important;
+.app-header-sub {
+  font-size: 15px;
+  color: #9fb2d9;
+  font-weight: 600;
+  margin-inline-start: 6px;
 }
 
-[data-testid="stSidebar"] [data-testid="stSelectbox"] select,
-[data-testid="stSidebar"] [data-testid="stSelectbox"] option,
-[data-testid="stSidebar"] [data-testid="stSelectbox"] div[role="option"],
-[data-testid="stSidebar"] [data-testid="stSelectbox"] span {
-  font-size: 8px !important;
-  font-weight: 700 !important;
-  white-space: pre-wrap !important;
-  line-height: 1.1 !important;
-  text-align: right !important;
-  direction: rtl !important;
+.top-filter-card {
+  background: linear-gradient(180deg, #0d1628 0%, #0b1220 100%);
+  border: 1px solid #23324d;
+  border-radius: 16px;
+  padding: 14px 16px 10px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 8px 24px rgba(3, 10, 30, 0.28);
 }
 
-@media (max-width: 768px) {
-  [data-testid="stSidebar"][aria-expanded="true"]{
-    position: fixed !important;
-    top: 0 !important;
-    right: 0 !important;
-    height: 100vh !important;
-    z-index: 9998 !important;
-    width: 85vw !important;
-    min-width: unset !important;
-    max-width: 340px !important;
-    box-shadow: -8px 0 32px rgba(0,0,0,0.6) !important;
-  }
-  [data-testid="stSidebarCollapseButton"]{
-    top: 8px !important;
-    right: 8px !important;
-  }
-}
-
-.hr-accent{ height:2px; border:0; background:linear-gradient(90deg, transparent, var(--accent), transparent); margin: 8px 0 14px; }
+.hr-accent{ height:2px; border:0; background:linear-gradient(90deg, transparent, var(--accent-2), transparent); margin: 8px 0 12px; }
 
 .card{ background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; box-shadow:0 6px 24px rgba(3,10,30,.25); }
 .card.soft{ background:var(--panel-2); }
 
 .fin-head{
-  display:flex; justify-content:space-between; align-items:center;
-  border: 1px dashed rgba(37,99,235,.35); border-radius:16px;
-  padding: 16px 18px; margin:8px 0 14px; background:linear-gradient(180deg,#0b1220,#0e1424);
+  display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+  border: 1px dashed rgba(37,99,235,.45); border-radius:16px;
+  padding: 14px 18px; margin:8px 0 14px; background:linear-gradient(180deg,#0b1220,#0e1424);
 }
-.fin-head .line{ font-size:22px; font-weight:900; color:var(--text); }
-.badge{ background:var(--accent); color:#fff; padding:6px 12px; border-radius:999px; font-weight:700; }
+.fin-head .line{ font-size:19px; font-weight:800; color:var(--text); }
+.badge{ background:var(--accent-2); color:#fff; padding:6px 14px; border-radius:999px; font-weight:700; font-size:13px; }
 
-.date-box{ border:1px solid var(--line); border-radius:16px; padding:12px; background:var(--panel-2); margin-bottom:12px; }
-.date-row{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
 [data-testid="stDateInput"] input{
   background:#0f172a !important; color:var(--text) !important;
   border:1px solid var(--line) !important; border-radius:10px !important;
-  text-align:center !important; height:44px !important; min-width:190px !important;
+  text-align:center !important; height:40px !important; min-width:0 !important; width:100% !important;
 }
-[data-testid="stDateInput"] label{ color:var(--muted) !important; font-weight:700; }
+[data-testid="stDateInput"] label{ color:var(--muted) !important; font-weight:700; font-size:13px !important; }
+
+[data-testid="stButton"] > button[kind="primary"],
+[data-testid="stDownloadButton"] > button {
+  border-radius: 10px !important;
+  font-weight: 700 !important;
+  border: 1px solid rgba(96, 165, 250, 0.35) !important;
+}
+[data-testid="stButton"] > button[kind="primary"] {
+  background: linear-gradient(135deg, #1E3A8A, #2563eb) !important;
+  color: #ffffff !important;
+}
+
+.export-section-title {
+  color: #cbd5e1;
+  font-size: 14px;
+  font-weight: 800;
+  margin: 12px 0 6px 0;
+  text-align: right;
+  direction: rtl;
+}
 
 [data-testid="stDataFrame"] thead tr th{
   position: sticky; top: 0; z-index: 2;
@@ -344,9 +331,12 @@ html, body{
 [data-testid="stDataFrame"] div[role="row"]{ font-size:14.5px; }
 [data-testid="stDataFrame"] div[role="row"]:nth-child(even){ background: rgba(255,255,255,.03); }
 
-.hsec{ color:#e7eefc; font-weight:900; margin:6px 0 10px; font-size: 22px; }
+.hsec{ color:#e7eefc; font-weight:900; margin:6px 0 10px; font-size: 21px; }
 
 .fin-panel{ display:grid; grid-template-columns: 1fr 1fr; gap:20px; margin-top:10px; }
+@media (max-width: 900px) {
+  .fin-panel { grid-template-columns: 1fr; }
+}
 .fin-table{ width:100%; border-collapse:collapse; table-layout:fixed; border-radius:14px; overflow:hidden; }
 .fin-table th, .fin-table td{ border:1px solid var(--line); padding:12px; font-size:14.5px; white-space:normal; word-wrap:break-word; }
 .fin-table tr:hover td{ background:#111a2d; transition: background .2s ease; }
@@ -372,22 +362,12 @@ def _logo_html() -> str:
     ext = p.suffix.lower().lstrip(".") or "png"
     mime = f"image/{'jpeg' if ext in ('jpg','jpeg') else ext}"
     b64 = base64.b64encode(p.read_bytes()).decode("ascii")
-    return f'<img src="data:{mime};base64,{b64}" width="64" />'
+    return f'<img src="data:{mime};base64,{b64}" width="48" style="border-radius:8px;" />'
 
-c_logo, c_title = st.columns([1, 6], gap="small")
-with c_logo:
-    st.markdown(_logo_html(), unsafe_allow_html=True)
-with c_title:
-    st.markdown(
-        """
-<h1 style="color:#e7eefc; font-weight:900; margin:0;">
-  قاعدة البيانات والتقارير المالية
-  <span style="font-size:18px; color:#9fb2d9; font-weight:600;">| HGAD Company</span>
-</h1>
-""",
-        unsafe_allow_html=True,
-    )
-st.markdown('<hr class="hr-accent"/>', unsafe_allow_html=True)
+st.markdown(
+    f'<div class="app-header">{_logo_html()}<h1 class="app-header-title">قاعدة البيانات والتقارير المالية<span class="app-header-sub">| HGAD Company</span></h1></div><hr class="hr-accent"/>',
+    unsafe_allow_html=True,
+)
 
 
 # =========================================================
@@ -1241,6 +1221,82 @@ def _render_dataframe_summary(df: pd.DataFrame, title: str = "الملخص ال�
 
 
 # =========================================================
+def _render_advanced_table_filters(columns: List[str], *, key_prefix: str = "tbl") -> Tuple[Optional[object], Optional[object], Optional[str], str]:
+    """Render a compact 4-column horizontal filter bar inside a collapsible expander."""
+    has_active = bool(
+        st.session_state.get("g_from")
+        or st.session_state.get("g_to")
+        or str(st.session_state.get(f"{key_prefix}_search_term", "") or "").strip()
+    )
+    label = "🔎 تصفية متقدمة (التاريخ والبحث داخل الجدول)"
+    if has_active:
+        label += " — مفعّلة"
+
+    with st.expander(label, expanded=False):
+        c1, c2, c3, c4 = st.columns([1, 1, 1.1, 1.5], gap="small")
+        with c1:
+            g_date_from = st.date_input("من تاريخ", value=None, key="g_from", format="YYYY-MM-DD")
+        with c2:
+            g_date_to = st.date_input("إلى تاريخ", value=None, key="g_to", format="YYYY-MM-DD")
+        with c3:
+            col_options = [str(c) for c in columns] if columns else ["—"]
+            search_col = st.selectbox(
+                "عمود البحث",
+                options=col_options,
+                index=0,
+                disabled=not bool(columns),
+                key=f"{key_prefix}_search_col",
+            )
+        with c4:
+            search_term = st.text_input(
+                "كلمة البحث",
+                value="",
+                placeholder="اكتب كلمة للبحث داخل الجدول...",
+                disabled=not bool(columns),
+                key=f"{key_prefix}_search_term",
+            )
+    if not columns:
+        search_col = None
+    return g_date_from, g_date_to, search_col, search_term
+
+
+def _render_zip_download_section(
+    df: pd.DataFrame,
+    link_col: str,
+    btn_label: str,
+    file_name: str,
+    key: str,
+) -> None:
+    """Build ZIP archives on demand instead of fetching every Drive URL on initial table render."""
+    cache_key = f"zip_cache_{key}_{len(df)}"
+    if st.button(f"📦 تجهيز {btn_label}", key=f"prep_{key}", use_container_width=True):
+        with st.spinner(f"جارٍ إنشاء أرشيف {link_col} ..."):
+            zip_bytes, errors = _create_zip_from_links(df, link_col)
+        st.session_state[cache_key] = (zip_bytes, errors)
+
+    cached = st.session_state.get(cache_key)
+    if cached is None:
+        return
+
+    zip_bytes, errors = cached
+    if not zip_bytes:
+        st.error(f"فشل إنشاء ملف ZIP لـ {link_col}.")
+        if errors:
+            st.warning(f"أخطاء: {len(errors)} حالات.")
+    else:
+        st.download_button(
+            btn_label,
+            zip_bytes,
+            file_name=_safe_filename(file_name),
+            mime="application/zip",
+            key=f"dl_{key}",
+            use_container_width=True,
+        )
+        if errors:
+            st.warning(f"بعض الملفات لم تُحمّل ({len(errors)}).")
+
+
+# =========================================================
 # Main App
 # =========================================================
 def main() -> None:
@@ -1257,60 +1313,79 @@ def main() -> None:
     type_key = None
     report_key = "contract_values"
     report_view = "period"
+    sidebar_date_from = None
+    sidebar_date_to = None
+    sidebar_check_date_field = CHECK_DATE
+    sidebar_check_number_prefix = None
+    sidebar_check_purpose = None
 
-    with st.sidebar:
-        st.title("عوامل التصفية")
-        app_mode = create_primary_category_selector()
+    st.markdown('<div class="top-filter-card">', unsafe_allow_html=True)
+    app_mode = create_primary_category_selector()
 
-        if app_mode == "قاعدة البيانات":
+    if app_mode == "قاعدة البيانات":
+        r1c1, r1c2, r1c3, r1c4 = st.columns([0.9, 1.1, 1.5, 1.5], gap="small")
+        with r1c1:
             factory_name = create_factory_dropdown()
-            company_name = create_company_dropdown(conn, factory_name=factory_name)
-            project_name = create_project_dropdown(conn, company_name)
-            type_label, type_key = create_type_dropdown(conn, company_name, project_name)
-
-            st.markdown("---")
-            search_clicked = st.button("🔍 بحث", key="sidebar_search_btn", use_container_width=True)
-
-            import streamlit.components.v1 as components
-            if search_clicked:
-                components.html(
-                    """
-                    <script>
-                    (function() {
-                        function collapse() {
-                            var w = window.parent;
-                            var sidebar = w.document.querySelector('[data-testid="stSidebar"]');
-                            if (!sidebar) return;
-                            if (sidebar.getAttribute('aria-expanded') === 'false') return;
-                            var btn = w.document.querySelector('[data-testid="stSidebarCollapseButton"] button');
-                            if (!btn) {
-                                var wrap = w.document.querySelector('[data-testid="stSidebarCollapseButton"]');
-                                if (wrap) btn = wrap.querySelector('button');
-                            }
-                            if (btn) { btn.click(); }
-                        }
-                        setTimeout(collapse, 200);
-                    })();
-                    </script>
-                    """,
-                    height=0,
-                    width=0,
-                )
-        else:
-            report_key, report_view = create_financial_report_selector()
-            st.markdown("---")
-            show_financial_dates = (
-                report_key == "contract_values"
-                or (report_key == "invoices" and report_view == "period")
-                or (report_key == "checks" and report_view == "period")
+        with r1c2:
+            company_query = st.text_input(
+                "بحث سريع عن الشركة",
+                value="",
+                placeholder="اكتب جزءًا من اسم الشركة...",
+                key="company_search",
             )
-            sidebar_date_from = None
-            sidebar_date_to = None
-            sidebar_check_date_field = CHECK_DATE
-            sidebar_check_number_prefix = None
-            sidebar_check_purpose = None
-            if report_key == "checks":
-                if report_view == "period":
+        with r1c3:
+            company_name = create_company_dropdown(conn, factory_name=factory_name, search_query=company_query)
+        with r1c4:
+            project_name = create_project_dropdown(conn, company_name)
+
+        type_label, type_key = create_type_dropdown(conn, company_name, project_name)
+    else:
+        report_key, report_view = create_financial_report_selector()
+        show_financial_dates = (
+            report_key == "contract_values"
+            or (report_key == "invoices" and report_view == "period")
+            or (report_key == "checks" and report_view == "period")
+        )
+        if report_key == "contract_values":
+            fc1, fc2, fc3 = st.columns([1.2, 1.2, 0.9], gap="small")
+            with fc1:
+                sidebar_date_from = st.date_input(
+                    "من تاريخ",
+                    value=None,
+                    key="financial_from",
+                    format="DD/MM/YYYY",
+                )
+            with fc2:
+                sidebar_date_to = st.date_input(
+                    "إلى تاريخ",
+                    value=None,
+                    key="financial_to",
+                    format="DD/MM/YYYY",
+                )
+            with fc3:
+                st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
+                if st.button("🔍 عرض التقرير", key="financial_search_btn", type="primary", use_container_width=True):
+                    st.session_state["contract_values_loaded"] = True
+        elif report_key == "invoices" and show_financial_dates:
+            fc1, fc2 = st.columns(2, gap="small")
+            with fc1:
+                sidebar_date_from = st.date_input(
+                    "من تاريخ",
+                    value=None,
+                    key="financial_from",
+                    format="DD/MM/YYYY",
+                )
+            with fc2:
+                sidebar_date_to = st.date_input(
+                    "إلى تاريخ",
+                    value=None,
+                    key="financial_to",
+                    format="DD/MM/YYYY",
+                )
+        elif report_key == "checks":
+            if report_view == "period":
+                fc1, fc2, fc3 = st.columns([1.2, 1, 1], gap="small")
+                with fc1:
                     sidebar_check_date_field = st.selectbox(
                         "حقل التاريخ",
                         options=[CHECK_DATE, RECEIPT_DATE],
@@ -1320,54 +1395,56 @@ def main() -> None:
                         }[field],
                         key="checks_date_field",
                     )
-                else:
+                with fc2:
+                    sidebar_date_from = st.date_input(
+                        "من تاريخ",
+                        value=None,
+                        key="checks_financial_from",
+                        format="DD/MM/YYYY",
+                    )
+                with fc3:
+                    sidebar_date_to = st.date_input(
+                        "إلى تاريخ",
+                        value=None,
+                        key="checks_financial_to",
+                        format="DD/MM/YYYY",
+                    )
+            else:
+                fc1, fc2 = st.columns(2, gap="small")
+                with fc1:
                     sidebar_check_number_prefix = st.text_input(
                         "بواسطة رقم شيك",
+                        placeholder="اكتب بداية رقم الشيك...",
                         key="checks_search_number_prefix",
                     )
+                with fc2:
                     sidebar_check_purpose = st.selectbox(
                         "بواسطة الغرض من اصدار الشيك",
                         options=[None, *PURPOSE_FILTER_OPTIONS],
                         format_func=lambda purpose: purpose if purpose is not None else "الكل",
                         key="checks_search_purpose",
                     )
-            if show_financial_dates:
-                c_from, c_to = st.columns(2)
-                with c_from:
-                    sidebar_date_from = st.date_input(
-                        "من تاريخ",
-                        value=None,
-                        key="checks_financial_from" if report_key == "checks" else "financial_from",
-                        format="DD/MM/YYYY",
-                    )
-                with c_to:
-                    sidebar_date_to = st.date_input(
-                        "إلى تاريخ",
-                        value=None,
-                        key="checks_financial_to" if report_key == "checks" else "financial_to",
-                        format="DD/MM/YYYY",
-                    )
-            if report_key != "checks" or report_view == "period":
-                financial_search_clicked = st.button("بحث", key="financial_search_btn", use_container_width=True)
+    st.markdown('</div>', unsafe_allow_html=True)
 
     normalized_app_mode = " ".join(str(app_mode or "").split())
     if normalized_app_mode == "تقارير مالية":
         if report_key == "contract_values":
-            if "financial_search_clicked" in locals() and not financial_search_clicked:
-                st.info("أدخل الفترة الزمنية ثم اضغط على بحث.")
+            if not st.session_state.get("contract_values_loaded", False):
+                st.info("اختر الفترة الزمنية أعلاه (أو اتركها فارغة لعرض الكل) ثم اضغط على «عرض التقرير».")
                 return
             render_contract_values_report(
                 conn,
-                date_from=sidebar_date_from if "sidebar_date_from" in locals() else None,
-                date_to=sidebar_date_to if "sidebar_date_to" in locals() else None,
+                date_from=sidebar_date_from,
+                date_to=sidebar_date_to,
+                show_date_filters=False,
             )
             return
         if report_key == "invoices":
             render_invoices_report(
                 conn,
                 view_key=report_view,
-                date_from=sidebar_date_from if "sidebar_date_from" in locals() else None,
-                date_to=sidebar_date_to if "sidebar_date_to" in locals() else None,
+                date_from=sidebar_date_from,
+                date_to=sidebar_date_to,
             )
             return
         if report_key == "checks":
@@ -1384,21 +1461,12 @@ def main() -> None:
         return
 
     if not company_name or not project_name:
-        st.info("برجاء اختيار الشركة والمشروع من الشريط الجانبي لعرض النتائج.")
+        st.info("اختر المصنع والشركة والمشروع من شريط التصفية أعلاه لعرض النتائج.")
         return
 
     if not type_key:
         st.info("لا توجد أنواع بيانات متاحة للشركة والمشروع المحددين.")
         return
-
-    # Global date filters
-    g_date_from, g_date_to = None, None
-    with st.container():
-        st.markdown('<div class="date-box"><div class="date-row">', unsafe_allow_html=True)
-        c1, c2 = st.columns([1, 1], gap="small")
-        with c1: g_date_from = st.date_input("من تاريخ", value=None, key="g_from", format="YYYY-MM-DD")
-        with c2: g_date_to   = st.date_input("إلى تاريخ", value=None, key="g_to",   format="YYYY-MM-DD")
-        st.markdown('</div></div>', unsafe_allow_html=True)
 
     # =======================
     # Financial Report Mode
@@ -1432,30 +1500,46 @@ def main() -> None:
             st.markdown('<h3 class="hsec">ملخص المشروع</h3>', unsafe_allow_html=True)
             fin_panel_two_tables(left_items=left_items, right_items=right_items)
 
+        g_date_from = st.session_state.get("g_from")
+        g_date_to = st.session_state.get("g_to")
         title_summary = compose_pdf_title(company_name, project_name, "ملخص", g_date_from, g_date_to)
         title_flow    = compose_pdf_title(company_name, project_name, "دفتر التدفق", g_date_from, g_date_to)
         title_all     = compose_pdf_title(company_name, project_name, "ملخص + دفتر التدفق", g_date_from, g_date_to)
 
         xlsx_sum = make_excel_bytes(df_summary, sheet_name="ملخص", title_line=title_summary, put_logo=False)
-        if xlsx_sum:
-            st.download_button("تنزيل الملخص كـ Excel", xlsx_sum,
-                               file_name=_safe_filename(f"ملخص_{company_name}_{project_name}.xlsx"),
-                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         pdf_sum = make_pdf_bytes(_format_numbers_for_display(df_summary), title_line=title_summary)
-        st.download_button("تنزيل الملخص كـ PDF", pdf_sum,
-                           file_name=_safe_filename(f"ملخص_{company_name}_{project_name}.pdf"),
-                           mime="application/pdf")
+        sc1, sc2 = st.columns(2, gap="small")
+        if xlsx_sum:
+            with sc1:
+                st.download_button(
+                    "📥 تنزيل الملخص (Excel)",
+                    xlsx_sum,
+                    file_name=_safe_filename(f"ملخص_{company_name}_{project_name}.xlsx"),
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True,
+                )
+        with sc2 if xlsx_sum else sc1:
+            st.download_button(
+                "📄 تنزيل الملخص (PDF)",
+                pdf_sum,
+                file_name=_safe_filename(f"ملخص_{company_name}_{project_name}.pdf"),
+                mime="application/pdf",
+                use_container_width=True,
+            )
 
         st.markdown('<hr class="hr-accent"/>', unsafe_allow_html=True)
 
         st.markdown('<h3 class="hsec">دفتر التدفق (v_financial_flow)</h3>', unsafe_allow_html=True)
-        df_flow = fetch_financial_flow_view(conn, company_name, project_name, g_date_from, g_date_to)
-        if df_flow.empty:
+        df_flow_raw = fetch_financial_flow_view(conn, company_name, project_name, g_date_from, g_date_to)
+        filter_cols = list(df_flow_raw.drop(columns=["companyid", "contractid", "delta"], errors="ignore").columns)
+        g_date_from, g_date_to, col_search, term = _render_advanced_table_filters(filter_cols, key_prefix="flow")
+
+        if df_flow_raw.empty:
             st.info("لا توجد حركات مطابقة ضمن النطاق المحدد.")
             return
 
-        col_search, term = create_column_search(df_flow)
-        if col_search and term:
+        df_flow = df_flow_raw
+        if col_search and term and col_search in df_flow.columns:
             df_flow = df_flow[df_flow[col_search].astype(str).str.contains(str(term), case=False, na=False)]
             if df_flow.empty:
                 st.info("لا توجد نتائج بعد تطبيق البحث.")
@@ -1480,88 +1564,119 @@ def main() -> None:
         )
         st.markdown('</div>', unsafe_allow_html=True)
 
+        st.markdown('<div class="export-section-title">تصدير دفتر التدفق</div>', unsafe_allow_html=True)
         xlsx_flow = make_excel_bytes(df_flow_display, sheet_name="دفتر_التدفق", title_line=title_flow, put_logo=False)
-        if xlsx_flow:
-            st.download_button("تنزيل الدفتر كـ Excel", xlsx_flow,
-                               file_name=_safe_filename(f"دفتر_التدفق_{company_name}_{project_name}.xlsx"),
-                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        st.download_button("تنزيل الدفتر كـ CSV", make_csv_utf8(df_flow_display),
-                           file_name=_safe_filename(f"دفتر_التدفق_{company_name}_{project_name}.csv"),
-                           mime="text/csv")
         pdf_flow = make_pdf_bytes(
             _format_numbers_for_display(df_flow_display, no_comma_cols=["رقم الشيك"]),
             title_line=title_flow
         )
-        st.download_button("تنزيل الدفتر كـ PDF", pdf_flow,
-                           file_name=_safe_filename(f"دفتر_التدفق_{company_name}_{project_name}.pdf"),
-                           mime="application/pdf")
+        ec1, ec2, ec3 = st.columns(3, gap="small")
+        if xlsx_flow:
+            with ec1:
+                st.download_button(
+                    "📥 Excel",
+                    xlsx_flow,
+                    file_name=_safe_filename(f"دفتر_التدفق_{company_name}_{project_name}.xlsx"),
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True,
+                )
+        with ec2:
+            st.download_button(
+                "📄 CSV",
+                make_csv_utf8(df_flow_display),
+                file_name=_safe_filename(f"دفتر_التدفق_{company_name}_{project_name}.csv"),
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with ec3:
+            st.download_button(
+                "📑 PDF",
+                pdf_flow,
+                file_name=_safe_filename(f"دفتر_التدفق_{company_name}_{project_name}.pdf"),
+                mime="application/pdf",
+                use_container_width=True,
+            )
 
         link_cols = [c for c in df_flow_display.columns if "رابط" in str(c)]
         if link_cols:
-            for lc in link_cols:
+            zip_cols = st.columns(len(link_cols), gap="small")
+            for idx, lc in enumerate(link_cols):
                 btn_label = (
-                    "⬇️ تنزيل كل المستخلصات (ZIP)" if "مستخلص" in str(lc)
-                    else "⬇️ تنزيل كل الشيكات (ZIP)" if "شيك" in str(lc)
-                    else f"⬇️ تنزيل {lc} (ZIP)"
+                    "كل المستخلصات (ZIP)" if "مستخلص" in str(lc)
+                    else "كل الشيكات (ZIP)" if "شيك" in str(lc)
+                    else f"{lc} (ZIP)"
                 )
-                with st.spinner(f"جارٍ إنشاء أرشيف {lc} ..."):
-                    zip_bytes, errors = _create_zip_from_links(df_flow_display, lc)
-                if not zip_bytes:
-                    st.error(f"فشل إنشاء ملف ZIP لـ {lc}.")
-                    if errors: st.warning(f"أخطاء: {len(errors)} حالات.")
-                else:
-                    st.download_button(
-                        btn_label, zip_bytes,
-                        file_name=_safe_filename(f"{lc}_{company_name}_{project_name}.zip"),
-                        mime="application/zip",
-                        key=f"zip_{lc}_{company_name}_{project_name}"
+                with zip_cols[idx]:
+                    _render_zip_download_section(
+                        df_flow_display,
+                        lc,
+                        btn_label,
+                        f"{lc}_{company_name}_{project_name}.zip",
+                        key=f"zip_flow_{lc}_{company_name}_{project_name}",
                     )
-                    if errors: st.warning(f"بعض الملفات لم تُحمّل ({len(errors)}).")
 
-        st.markdown("### تنزيل تقرير موحّد")
+        st.markdown('<div class="export-section-title">تنزيل تقرير موحّد</div>', unsafe_allow_html=True)
         excel_two = make_excel_combined_two_sheets(
             {"ملخص": df_summary, "دفتر_التدفق": df_flow_display},
             titles={"ملخص": title_summary, "دفتر_التدفق": title_flow}, put_logo=False
         )
-        if excel_two:
-            st.download_button("Excel موحّد (ورقتان)", excel_two,
-                               file_name=_safe_filename(f"تقرير_مالي_{company_name}_{project_name}_ورقتين.xlsx"),
-                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-
         excel_one = make_excel_single_sheet_stacked(
             {"ملخص": df_summary, "دفتر_التدفق": df_flow_display},
             title_line=title_all, sheet_name="تقرير_موحد", put_logo=False
         )
-        if excel_one:
-            st.download_button("Excel موحّد (ورقة واحدة)", excel_one,
-                               file_name=_safe_filename(f"تقرير_مالي_{company_name}_{project_name}_ورقة_واحدة.xlsx"),
-                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-
         pdf_all = make_pdf_combined(
             _format_numbers_for_display(df_summary),
             _format_numbers_for_display(df_flow_display, no_comma_cols=["رقم الشيك"]),
             title_line=title_all
         )
-        st.download_button("PDF موحّد (ملخص + دفتر)", pdf_all,
-                           file_name=_safe_filename(f"تقرير_مالي_{company_name}_{project_name}.pdf"),
-                           mime="application/pdf")
+        uc1, uc2, uc3 = st.columns(3, gap="small")
+        if excel_two:
+            with uc1:
+                st.download_button(
+                    "📥 Excel موحّد (ورقتان)",
+                    excel_two,
+                    file_name=_safe_filename(f"تقرير_مالي_{company_name}_{project_name}_ورقتين.xlsx"),
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True,
+                )
+        if excel_one:
+            with uc2:
+                st.download_button(
+                    "📥 Excel موحّد (ورقة واحدة)",
+                    excel_one,
+                    file_name=_safe_filename(f"تقرير_مالي_{company_name}_{project_name}_ورقة_واحدة.xlsx"),
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True,
+                )
+        with uc3:
+            st.download_button(
+                "📑 PDF موحّد (ملخص + دفتر)",
+                pdf_all,
+                file_name=_safe_filename(f"تقرير_مالي_{company_name}_{project_name}.pdf"),
+                mime="application/pdf",
+                use_container_width=True,
+            )
         return
 
     # =======================
     # Other data types
     # =======================
-    df = fetch_data(conn, company_name, project_name, type_key)
-    if df.empty:
+    df_raw = fetch_data(conn, company_name, project_name, type_key)
+    if df_raw.empty:
         st.warning("لا توجد بيانات مطابقة للاختيارات المحددة.")
         return
 
-    df = _apply_date_filter(df, g_date_from, g_date_to)
-    search_column, search_term = create_column_search(df)
-    if search_column and search_term:
+    g_date_from, g_date_to, search_column, search_term = _render_advanced_table_filters(
+        list(df_raw.columns),
+        key_prefix=f"generic_{type_key}",
+    )
+
+    df = _apply_date_filter(df_raw, g_date_from, g_date_to)
+    if search_column and search_term and search_column in df.columns:
         df = df[df[search_column].astype(str).str.contains(str(search_term), case=False, na=False)]
-        if df.empty:
-            st.info("لا توجد نتائج بعد تطبيق معيار البحث.")
-            return
+    if df.empty:
+        st.info("لا توجد نتائج بعد تطبيق معيار التصفية أو البحث.")
+        return
 
     column_config = {
         col: st.column_config.LinkColumn(label=col, display_text="فتح الرابط")
@@ -1582,30 +1697,46 @@ def main() -> None:
 
     title_generic = compose_pdf_title(company_name, project_name, type_label, g_date_from, g_date_to)
 
+    st.markdown('<div class="export-section-title">تصدير البيانات</div>', unsafe_allow_html=True)
     xlsx_bytes = make_excel_bytes(df, sheet_name="البيانات", title_line=title_generic, put_logo=False)
+    pdf_bytes = make_pdf_bytes(_format_numbers_for_display(df), title_line=title_generic)
+    gc1, gc2, gc3 = st.columns(3, gap="small")
     if xlsx_bytes:
-        st.download_button("تنزيل كـ Excel (XLSX)", xlsx_bytes,
-                           file_name=_safe_filename(f"{type_key}_{company_name}_{project_name}.xlsx"),
-                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    st.download_button("تنزيل كـ CSV (UTF-8)", make_csv_utf8(df),
-                       file_name=_safe_filename(f"{type_key}_{company_name}_{project_name}.csv"),
-                       mime="text/csv")
-    st.download_button("تنزيل كـ PDF", make_pdf_bytes(_format_numbers_for_display(df), title_line=title_generic),
-                       file_name=_safe_filename(f"{type_key}_{company_name}_{project_name}.pdf"),
-                       mime="application/pdf")
+        with gc1:
+            st.download_button(
+                "📥 Excel (XLSX)",
+                xlsx_bytes,
+                file_name=_safe_filename(f"{type_key}_{company_name}_{project_name}.xlsx"),
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+            )
+    with gc2:
+        st.download_button(
+            "📄 CSV (UTF-8)",
+            make_csv_utf8(df),
+            file_name=_safe_filename(f"{type_key}_{company_name}_{project_name}.csv"),
+            mime="text/csv",
+            use_container_width=True,
+        )
+    with gc3:
+        st.download_button(
+            "📑 PDF",
+            pdf_bytes,
+            file_name=_safe_filename(f"{type_key}_{company_name}_{project_name}.pdf"),
+            mime="application/pdf",
+            use_container_width=True,
+        )
 
     link_cols = [c for c in df.columns if "رابط" in str(c)]
     if link_cols:
-        with st.spinner("جارٍ إنشاء أرشيف ZIP ..."):
-            zip_bytes, errors = _create_zip_from_links(df, link_cols[0])
-        if not zip_bytes:
-            st.error("فشل إنشاء ملف ZIP.")
-        else:
-            lbl = "⬇️ تنزيل كل المستخلصات (ZIP)" if type_label and "مستخلص" in str(type_label) else "⬇️ تنزيل الكل (ZIP)"
-            st.download_button(lbl, zip_bytes,
-                               file_name=_safe_filename(f"{type_label or 'الملفات'}_{company_name}_{project_name}.zip"),
-                               mime="application/zip")
-            if errors: st.warning(f"بعض الملفات لم تُحمّل ({len(errors)}).")
+        lbl = "كل المستخلصات (ZIP)" if type_label and "مستخلص" in str(type_label) else "كل المرفقات (ZIP)"
+        _render_zip_download_section(
+            df,
+            link_cols[0],
+            lbl,
+            f"{type_label or 'الملفات'}_{company_name}_{project_name}.zip",
+            key=f"zip_generic_{type_key}_{company_name}_{project_name}",
+        )
 
 
 if __name__ == "__main__":

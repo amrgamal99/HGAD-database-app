@@ -1,0 +1,113 @@
+"""Unit and AppTest suite for the laptop-friendly top-bar UI & filter components."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+import pandas as pd
+from streamlit.testing.v1 import AppTest
+
+PROJECT_SRC = Path(__file__).resolve().parents[1] / "src"
+if str(PROJECT_SRC) not in sys.path:
+    sys.path.insert(0, str(PROJECT_SRC))
+
+
+def _filters_harness() -> None:
+    from pathlib import Path
+    import sys
+    import pandas as pd
+
+    src_dir = Path(r"c:\Users\PC\Desktop\HGAD\Database project\HGAD-database-app-2\HGAD-database-app\streamlit-db-app\src")
+    if str(src_dir) not in sys.path:
+        sys.path.insert(0, str(src_dir))
+
+    from components.filters import (
+        create_column_search,
+        create_factory_dropdown,
+        create_financial_report_selector,
+        create_primary_category_selector,
+    )
+
+    mode = create_primary_category_selector()
+    create_factory_dropdown()
+    if mode == "تقارير مالية":
+        create_financial_report_selector()
+    df = pd.DataFrame({"الشركة": ["أتريم", "داود النصر"], "القيمة": [100, 200]})
+    create_column_search(df)
+
+
+def _company_search_harness() -> None:
+    from pathlib import Path
+    import sys
+    from unittest.mock import patch
+    import pandas as pd
+    import streamlit as st
+
+    src_dir = Path(r"c:\Users\PC\Desktop\HGAD\Database project\HGAD-database-app-2\HGAD-database-app\streamlit-db-app\src")
+    if str(src_dir) not in sys.path:
+        sys.path.insert(0, str(src_dir))
+
+    import components.filters as filters
+
+    sample_companies = pd.DataFrame(
+        {
+            "اسم الشركة": ["الشركة الدولية ألومنيوم", "أتريم للتطوير", "شركة أتريم القابضة"],
+            "آخر تعديل": ["2026-05-01", "2026-06-15", "2026-06-10"],
+        }
+    )
+    query = st.text_input("query", value="", key="test_company_query")
+    with patch.object(filters, "fetch_companies", return_value=sample_companies):
+        selected = filters.create_company_dropdown(object(), factory_name=None, search_query=query)
+    st.session_state["selected_company_result"] = selected
+
+
+class TestTopBarUILayout(unittest.TestCase):
+    def test_app_has_no_sidebar_or_tiny_8px_font(self) -> None:
+        app_path = PROJECT_SRC / "app.py"
+        src = app_path.read_text(encoding="utf-8")
+        self.assertNotIn("with st.sidebar:", src)
+        self.assertNotIn("font-size: 8px", src)
+        self.assertIn('initial_sidebar_state="collapsed"', src)
+        self.assertIn("top-filter-card", src)
+
+    def test_filter_controls_render_cleanly_in_apptest(self) -> None:
+        at = AppTest.from_function(_filters_harness).run(timeout=20)
+        self.assertFalse(at.exception, f"Filter harness raised: {at.exception}")
+
+        # Switch segmented control / radio to تقارير مالية
+        mode_widget = (
+            next((w for w in getattr(at, "segmented_control", []) if w.key == "app_mode"), None)
+            or next((w for w in at.radio if w.key == "app_mode"), None)
+        )
+        if mode_widget is not None:
+            mode_widget.set_value("تقارير مالية").run(timeout=20)
+            self.assertFalse(at.exception, f"Mode switch raised: {at.exception}")
+
+    def test_company_substring_and_prefix_priority_and_empty_match(self) -> None:
+        at = AppTest.from_function(_company_search_harness).run(timeout=20)
+        self.assertFalse(at.exception, f"Initial company search raised: {at.exception}")
+
+        # Substring match "أتريم" should match both "أتريم للتطوير" (prefix first!) and "شركة أتريم القابضة"
+        q_input = next(ti for ti in at.text_input if ti.key == "test_company_query")
+        q_input.set_value("أتريم").run(timeout=20)
+        self.assertFalse(at.exception, f"Substring query raised: {at.exception}")
+        self.assertEqual(at.session_state["selected_company_result"], "أتريم للتطوير")
+
+        # Substring in middle of name "دولية" should still find "الشركة الدولية ألومنيوم"
+        q_input = next(ti for ti in at.text_input if ti.key == "test_company_query")
+        q_input.set_value("الدولية").run(timeout=20)
+        self.assertFalse(at.exception, f"Middle substring query raised: {at.exception}")
+        self.assertEqual(at.session_state["selected_company_result"], "الشركة الدولية ألومنيوم")
+
+        # Non-matching query should return None without crashing
+        q_input = next(ti for ti in at.text_input if ti.key == "test_company_query")
+        q_input.set_value("غير_موجود_اطلاقا").run(timeout=20)
+        self.assertFalse(at.exception, f"Empty match query raised: {at.exception}")
+        self.assertIsNone(at.session_state["selected_company_result"])
+
+
+if __name__ == "__main__":
+    unittest.main()

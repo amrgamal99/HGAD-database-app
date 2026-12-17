@@ -374,14 +374,11 @@ def _build_css() -> str:
     return _flatten_html(
         """
         <style>
-        [data-testid="stAppViewContainer"] .main .block-container {
-            padding-bottom: 5.5rem !important;
-        }
         .sel-inline-hint {
             margin: 8px 0 10px 0;
             padding: 10px 14px;
             border-radius: 12px;
-            border: 1px dashed rgba(148, 163, 184, 0.35);
+            border: 1px dashed rgba(96, 165, 250, 0.35);
             background: #0b1220;
             color: #9fb2d9;
             font-size: 13px;
@@ -393,8 +390,8 @@ def _build_css() -> str:
             margin: 8px 0 12px 0;
             padding: 12px 14px;
             border-radius: 14px;
-            border: 1px solid rgba(33, 115, 70, 0.65);
-            background: linear-gradient(135deg, #0b1628 0%, #0d2118 100%);
+            border: 1px solid rgba(37, 99, 235, 0.55);
+            background: linear-gradient(135deg, #0b1220 0%, #101f3d 100%);
             box-shadow: 0 6px 20px rgba(3, 10, 30, 0.32);
             direction: rtl;
             text-align: right;
@@ -406,14 +403,14 @@ def _build_css() -> str:
             align-items: center;
             gap: 8px;
             margin-bottom: 10px;
-            color: #d1fae5;
+            color: #dbeafe;
             font-size: 13px;
             font-weight: 700;
         }
         .sel-inline-badge {
-            background: rgba(33, 115, 70, 0.35);
-            border: 1px solid rgba(52, 211, 153, 0.35);
-            color: #ecfdf5;
+            background: rgba(37, 99, 235, 0.28);
+            border: 1px solid rgba(96, 165, 250, 0.45);
+            color: #eff6ff;
             border-radius: 999px;
             padding: 2px 10px;
             font-size: 12px;
@@ -432,8 +429,8 @@ def _build_css() -> str:
             text-align: right;
         }
         .sel-metric-card.is-sum {
-            background: rgba(33, 115, 70, 0.25);
-            border-color: rgba(52, 211, 153, 0.45);
+            background: linear-gradient(135deg, rgba(30, 58, 138, 0.55), rgba(37, 99, 235, 0.28));
+            border-color: rgba(96, 165, 250, 0.6);
         }
         .sel-metric-label {
             color: #9fb2d9;
@@ -449,65 +446,6 @@ def _build_css() -> str:
             direction: ltr;
             unicode-bidi: isolate;
             text-align: left;
-        }
-        .sel-sticky-bar {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            z-index: 999;
-            background: linear-gradient(90deg, #164e30 0%, #217346 50%, #195d38 100%);
-            color: #ffffff;
-            border-top: 1px solid rgba(255, 255, 255, 0.22);
-            box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.28);
-            padding: 8px 20px;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            font-size: 13px;
-            direction: rtl;
-        }
-        .sel-sticky-left {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-weight: 700;
-        }
-        .sel-sticky-pill {
-            background: rgba(255, 255, 255, 0.18);
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            border-radius: 999px;
-            padding: 2px 10px;
-            font-size: 12px;
-            font-weight: 700;
-        }
-        .sel-sticky-metrics {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 16px;
-        }
-        .sel-sticky-item {
-            display: inline-flex;
-            align-items: baseline;
-            gap: 6px;
-        }
-        .sel-sticky-label {
-            opacity: 0.9;
-            font-weight: 600;
-        }
-        .sel-sticky-value {
-            font-weight: 800;
-            font-variant-numeric: tabular-nums;
-            direction: ltr;
-            unicode-bidi: isolate;
-        }
-        .sel-sticky-sum {
-            background: rgba(255, 255, 255, 0.22);
-            padding: 2px 10px;
-            border-radius: 6px;
         }
         </style>
         """
@@ -661,10 +599,6 @@ def _render_selectable_fragment(
     st.session_state[f"{key}_last_stats"] = stats
 
     st.markdown(build_inline_selection_bar_html(stats), unsafe_allow_html=True)
-    st.markdown(
-        build_sticky_status_bar_html(stats, total_rows=len(work_df), total_cols=len(work_df.columns)),
-        unsafe_allow_html=True,
-    )
 
 
 def render_selectable_dataframe(

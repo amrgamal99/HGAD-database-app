@@ -1,9 +1,8 @@
 import json
-import re
 import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
-from typing import Optional, Tuple
+from typing import Callable, Optional, Sequence, Tuple
 from db.connection import fetch_companies, fetch_projects_by_company, fetch_data
 
 
@@ -40,6 +39,57 @@ def _normalize_last_edit_full(value):
         return text
 
 
+def _segmented_single(
+    label: str,
+    options: Sequence[str],
+    *,
+    key: str,
+    default: Optional[str] = None,
+    format_func: Optional[Callable[[str], str]] = None,
+    help: Optional[str] = None,
+):
+    """Render a 1-click horizontal segmented control with safe fallback and non-empty guard."""
+    opts = list(options)
+    if not opts:
+        return None
+
+    last_key = f"{key}__last"
+    fallback_default = default if default in opts else opts[0]
+    last_val = st.session_state.get(last_key)
+    if last_val not in opts:
+        last_val = fallback_default
+
+    if hasattr(st, "segmented_control"):
+        kwargs = {
+            "options": opts,
+            "selection_mode": "single",
+            "default": last_val,
+            "key": key,
+            "help": help,
+            "width": "stretch",
+        }
+        if format_func is not None:
+            kwargs["format_func"] = format_func
+        selected = st.segmented_control(label, **kwargs)
+    else:
+        idx = opts.index(last_val) if last_val in opts else 0
+        kwargs = {
+            "options": opts,
+            "index": idx,
+            "horizontal": True,
+            "key": key,
+            "help": help,
+        }
+        if format_func is not None:
+            kwargs["format_func"] = format_func
+        selected = st.radio(label, **kwargs)
+
+    # Guard against clicking an already-active pill in segmented_control (which returns None)
+    resolved = selected if selected in opts else last_val
+    st.session_state[last_key] = resolved
+    return resolved
+
+
 def _inject_dropdown_styles(data_map: dict):
     """
     data_map: {option_name: 'DD-MM' or None}
@@ -48,11 +98,7 @@ def _inject_dropdown_styles(data_map: dict):
     and trying to re-split that text in JS, we keep labels clean
     (just the name) and pass a name -> date lookup map to the browser.
     The JS then APPENDS a small badge next to each row/closed-input,
-    rather than parsing/rewriting the row's own text. This works for:
-      - <li>/<div role="option"> rows, even when BaseWeb wraps part of
-        the text in extra spans for search-match highlighting
-      - the closed select's <input>, which can't contain child nodes,
-        so its badge is positioned on the wrapper instead
+    rather than parsing/rewriting the row's own text.
     """
     clean_map = {k: v for k, v in data_map.items() if v}
 
@@ -79,7 +125,7 @@ def _inject_dropdown_styles(data_map: dict):
                         text-align: right !important;
                         direction: rtl !important;
                         font-weight: 600 !important;
-                        font-size: 0.98rem !important;
+                        font-size: 0.96rem !important;
                         letter-spacing: 0.1px !important;
                         color: #eef0f4 !important;
                         min-height: 44px !important;
@@ -94,13 +140,13 @@ def _inject_dropdown_styles(data_map: dict):
                         border-bottom: 1px solid rgba(255,255,255,0.05) !important;
                     }}
                     li[role="option"]:hover, div[role="option"]:hover {{
-                        background-color: rgba(255,255,255,0.07) !important;
-                        border-color: rgba(255,255,255,0.08) !important;
+                        background-color: rgba(37,99,235,0.16) !important;
+                        border-color: rgba(96,165,250,0.28) !important;
                         transform: translateX(-1px) !important;
                     }}
                     li[role="option"][aria-selected="true"], div[role="option"][aria-selected="true"] {{
-                        background-color: rgba(255, 180, 84, 0.10) !important;
-                        border-color: rgba(255, 180, 84, 0.25) !important;
+                        background-color: rgba(37, 99, 235, 0.22) !important;
+                        border-color: rgba(96, 165, 250, 0.45) !important;
                     }}
                     [data-baseweb="select"] {{
                         position: relative !important;
@@ -114,14 +160,14 @@ def _inject_dropdown_styles(data_map: dict):
                         bottom: 6px;
                         display: inline-flex;
                         align-items: center;
-                        gap: 2px;
+                        gap: 3px;
                         font-weight: 800;
-                        font-size: 8px;
+                        font-size: 9px;
                         letter-spacing: 0.2px;
-                        color: #ffcf8a;
-                        background: linear-gradient(135deg, rgba(255,180,84,0.22), rgba(255,150,60,0.10));
-                        border: 1px solid rgba(255, 180, 84, 0.30);
-                        padding: 1.5px 5px;
+                        color: #dbeafe;
+                        background: linear-gradient(135deg, rgba(37,99,235,0.34), rgba(30,58,138,0.24));
+                        border: 1px solid rgba(96, 165, 250, 0.40);
+                        padding: 1.5px 6px;
                         border-radius: 999px;
                         box-shadow: 0 1px 2px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.05);
                         direction: ltr;
@@ -132,11 +178,11 @@ def _inject_dropdown_styles(data_map: dict):
                     }}
                     .dd-opt-date::before {{
                         content: '';
-                        width: 3px;
-                        height: 3px;
+                        width: 4px;
+                        height: 4px;
                         border-radius: 50%;
-                        background: #ffb454;
-                        box-shadow: 0 0 3px rgba(255,180,84,0.8);
+                        background: #60a5fa;
+                        box-shadow: 0 0 4px rgba(96,165,250,0.9);
                         flex-shrink: 0;
                     }}
                     li[role="option"]:hover .dd-opt-date, div[role="option"]:hover .dd-opt-date {{
@@ -192,41 +238,35 @@ def _inject_dropdown_styles(data_map: dict):
 
 
 def _inject_global_dropdown_polish():
-    """One-time page-level CSS (not the popover styling above): makes the
-    'اختر الشركة' / 'اختر المشروع' widget labels small+bold, and defines
-    the '.dd-lastedit-*' classes used by _render_last_edit_caption."""
-    if st.session_state.get("_dd_global_polish_injected"):
-        return
-    st.session_state["_dd_global_polish_injected"] = True
-
+    """Emit page-level CSS for clean readable dropdowns, blue focus rings, and last-edit badges."""
     st.markdown(
         """
         <style>
         div[data-testid="stWidgetLabel"] p {
-            font-size: 12.5px !important;
+            font-size: 13.5px !important;
             font-weight: 700 !important;
-            color: #c7cbd4 !important;
-            letter-spacing: 0.15px !important;
+            color: #cbd5e1 !important;
+            letter-spacing: 0.1px !important;
         }
         div[data-baseweb="select"] > div {
             border-radius: 10px !important;
             transition: box-shadow 160ms ease, border-color 160ms ease !important;
         }
         div[data-baseweb="select"]:focus-within > div {
-            box-shadow: 0 0 0 3px rgba(255, 180, 84, 0.15) !important;
-            border-color: rgba(255, 180, 84, 0.45) !important;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25) !important;
+            border-color: rgba(96, 165, 250, 0.6) !important;
         }
         ul[role="listbox"],
         div[role="listbox"],
         div[data-baseweb="popover"] ul,
         div[data-baseweb="popover"] div[role="listbox"],
         div[data-baseweb="popover"] {
-            max-height: 280px !important;
+            max-height: 300px !important;
             min-height: 0 !important;
             overflow-y: auto !important;
             overflow-x: hidden !important;
             scrollbar-width: thin !important;
-            scrollbar-color: rgba(255, 207, 138, 0.45) transparent !important;
+            scrollbar-color: rgba(96, 165, 250, 0.45) transparent !important;
         }
         ul[role="listbox"]::-webkit-scrollbar,
         div[role="listbox"]::-webkit-scrollbar,
@@ -238,7 +278,7 @@ def _inject_global_dropdown_polish():
         div[role="listbox"]::-webkit-scrollbar-thumb,
         div[data-baseweb="popover"] ul::-webkit-scrollbar-thumb,
         div[data-baseweb="popover"] div[role="listbox"]::-webkit-scrollbar-thumb {
-            background: rgba(255, 207, 138, 0.45) !important;
+            background: rgba(96, 165, 250, 0.45) !important;
             border-radius: 999px !important;
         }
         .dd-lastedit-wrap {
@@ -252,16 +292,16 @@ def _inject_global_dropdown_polish():
             animation: dd-fade-in 180ms ease;
         }
         .dd-lastedit-label {
-            font-size: 11px;
+            font-size: 11.5px;
             font-weight: 700;
-            color: #9aa0ab;
+            color: #9fb2d9;
         }
         .dd-lastedit-date {
-            font-size: 11px;
+            font-size: 11.5px;
             font-weight: 800;
-            color: #ffcf8a;
-            background: linear-gradient(135deg, rgba(255,180,84,0.20), rgba(255,150,60,0.08));
-            border: 1px solid rgba(255, 180, 84, 0.28);
+            color: #dbeafe;
+            background: linear-gradient(135deg, rgba(37,99,235,0.28), rgba(30,58,138,0.18));
+            border: 1px solid rgba(96, 165, 250, 0.40);
             padding: 2px 9px;
             border-radius: 999px;
             box-shadow: 0 1px 3px rgba(0,0,0,0.20);
@@ -294,59 +334,61 @@ def _render_last_edit_caption(date_full: Optional[str]):
 
 
 def create_primary_category_selector() -> str:
-    """Global mode selector used at the app sidebar root."""
+    """Global mode selector rendered as 1-click horizontal pills at the top of the app."""
     mode = st.session_state.get("app_mode", "قاعدة البيانات")
     normalized_mode = " ".join(str(mode).split())
-    selected = st.selectbox(
+    options = ["قاعدة البيانات", "تقارير مالية"]
+    selected = _segmented_single(
         "القسم الرئيسي",
-        options=["قاعدة البيانات", "تقارير مالية"],
-        index=0 if normalized_mode == "قاعدة البيانات" else 1,
+        options,
         key="app_mode",
-        help="حدد نوع العرض الرئيسي في التطبيق",
+        default=normalized_mode if normalized_mode in options else "قاعدة البيانات",
+        format_func=lambda m: "🗄️ قاعدة البيانات" if m == "قاعدة البيانات" else "📊 تقارير مالية",
+        help="اختر بين استعراض بيانات المشاريع أو التقارير المالية المجمعة",
     )
-    return " ".join(str(selected).split())
+    return " ".join(str(selected or "قاعدة البيانات").split())
 
 
 def create_financial_report_selector() -> Tuple[str, str]:
-    """Choose the financial report and, where applicable, its view."""
-    options = [
-        ("حصر قيمة العقود", "contract_values"),
-        ("المستخلصات", "invoices"),
-        ("التحويلات والشيكات", "checks"),
-    ]
-    selected = st.selectbox(
+    """Choose the financial report and, where applicable, its view using 1-click pills."""
+    report_labels = {
+        "contract_values": "📑 حصر قيمة العقود",
+        "invoices": "🧾 المستخلصات",
+        "checks": "💳 التحويلات والشيكات",
+    }
+    report_key = _segmented_single(
         "نوع التقرير المالي",
-        options=options,
-        index=0,
-        format_func=lambda item: item[0],
+        list(report_labels.keys()),
         key="financial_report_type",
-    )
-    report_key = selected[1]
+        default="contract_values",
+        format_func=lambda k: report_labels[k],
+    ) or "contract_values"
+
     view_key = "period"
     if report_key == "invoices":
-        view = st.selectbox(
+        view_labels = {
+            "period": "مستخلصات خلال فترة زمنية",
+            "latest": "آخر مستخلص",
+        }
+        view_key = _segmented_single(
             "طريقة العرض",
-            options=[
-                ("مستخلصات خلال فترة زمنية", "period"),
-                ("آخر مستخلص", "latest"),
-            ],
-            index=0,
-            format_func=lambda item: item[0],
+            list(view_labels.keys()),
             key="invoice_report_view",
-        )
-        view_key = view[1]
+            default="period",
+            format_func=lambda k: view_labels[k],
+        ) or "period"
     elif report_key == "checks":
-        view = st.selectbox(
+        view_labels = {
+            "period": "الشيكات خلال فتره زمنيه",
+            "search": "بحث عن شيك",
+        }
+        view_key = _segmented_single(
             "طريقة العرض",
-            options=[
-                ("الشيكات خلال فتره زمنيه", "period"),
-                ("بحث عن شيك", "search"),
-            ],
-            index=0,
-            format_func=lambda item: item[0],
+            list(view_labels.keys()),
             key="checks_report_view",
-        )
-        view_key = view[1]
+            default="period",
+            format_func=lambda k: view_labels[k],
+        ) or "period"
     return report_key, view_key
 
 
@@ -357,7 +399,7 @@ def create_factory_dropdown() -> Optional[str]:
         "بدر": "بدر",
     }
     display_choice = st.selectbox(
-        "اسم المصنع",
+        "المصنع",
         options=list(display_to_factory.keys()),
         index=0,
         key="factory_select",
@@ -366,7 +408,11 @@ def create_factory_dropdown() -> Optional[str]:
     return display_to_factory.get(display_choice)
 
 
-def create_company_dropdown(conn, factory_name: Optional[str] = None):
+def create_company_dropdown(
+    conn,
+    factory_name: Optional[str] = None,
+    search_query: Optional[str] = None,
+):
     _inject_global_dropdown_polish()
 
     companies_df = fetch_companies(conn, factory_name=factory_name)
@@ -385,19 +431,28 @@ def create_company_dropdown(conn, factory_name: Optional[str] = None):
     if not options:
         return None
 
-    query = st.text_input(
-        "🔍 اكتب بداية اسم الشركة",
-        value="",
-        placeholder="اكتب بداية اسم الشركة ...",
-        key="company_search",
-    )
-    if query:
+    if search_query is None:
+        query = st.text_input(
+            "🔍 بحث عن الشركة",
+            value="",
+            placeholder="اكتب جزءًا من اسم الشركة...",
+            key="company_search",
+        )
+    else:
+        query = search_query
+
+    if query and str(query).strip():
         q = str(query).strip().lower()
-        filtered = [opt for opt in options if opt[0].lower().startswith(q)]
+        matches = [opt for opt in options if q in opt[0].lower()]
+        filtered = sorted(
+            matches,
+            key=lambda opt: (0 if opt[0].lower().startswith(q) else 1, opt[0].lower()),
+        )
     else:
         filtered = options
 
     if not filtered:
+        st.caption("لا توجد شركة مطابقة للبحث")
         return None
 
     data_map = {name: _normalize_last_edit(date) for name, date in filtered}
@@ -405,10 +460,10 @@ def create_company_dropdown(conn, factory_name: Optional[str] = None):
     _inject_dropdown_styles(data_map)
 
     selected = st.selectbox(
-        "اختر الشركة",
+        "الشركة",
         options=filtered,
         index=0 if filtered else None,
-        format_func=lambda x: x[0],  # clean name only - date is injected separately
+        format_func=lambda x: x[0],
         key="company_select",
     )
     _render_last_edit_caption(full_date_map.get(selected[0]))
@@ -438,10 +493,10 @@ def create_project_dropdown(conn, company_name: str):
     _inject_dropdown_styles(data_map)
 
     selected = st.selectbox(
-        "اختر المشروع",
+        "المشروع",
         options=options,
         index=0,
-        format_func=lambda x: x[0],  # clean name only - date is injected separately
+        format_func=lambda x: x[0],
         placeholder="— اختر —",
         key="project_select",
     )
@@ -449,7 +504,11 @@ def create_project_dropdown(conn, company_name: str):
     return selected[0]
 
 
-def create_type_dropdown(conn, company_name: Optional[str] = None, project_name: Optional[str] = None) -> Tuple[Optional[str], Optional[str]]:
+def create_type_dropdown(
+    conn,
+    company_name: Optional[str] = None,
+    project_name: Optional[str] = None,
+) -> Tuple[Optional[str], Optional[str]]:
     _inject_global_dropdown_polish()
 
     display_to_key = {
@@ -476,21 +535,27 @@ def create_type_dropdown(conn, company_name: Optional[str] = None, project_name:
     if not options:
         return None, None
 
-    selected = st.selectbox(
-        "اختر نوع البيانات",
-        options=options,
-        index=0,
-        format_func=lambda x: x[0],
+    key_to_label = {k: label for label, k in options}
+    keys = [k for _, k in options]
+    selected_key = _segmented_single(
+        "نوع البيانات",
+        keys,
         key="type_select",
+        default=keys[0],
+        format_func=lambda k: key_to_label.get(k, k),
     )
-    return selected[0], selected[1]
+    resolved_key = selected_key if selected_key in key_to_label else keys[0]
+    return key_to_label[resolved_key], resolved_key
 
 
 def create_column_search(df: pd.DataFrame):
     if df.empty:
         return None, None
-    col = st.selectbox("اختَر عمودًا للبحث", options=df.columns.tolist(), index=0)
-    term = st.text_input("كلمة/عبارة للبحث")
+    c1, c2 = st.columns([1, 2], gap="small")
+    with c1:
+        col = st.selectbox("اختَر عمودًا للبحث", options=df.columns.tolist(), index=0)
+    with c2:
+        term = st.text_input("كلمة/عبارة للبحث", placeholder="اكتب كلمة للبحث داخل العمود...")
     return col, term
 
 
