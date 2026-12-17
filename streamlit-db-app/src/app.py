@@ -88,7 +88,6 @@ if (
     not hasattr(_guarantees_mod, "render_guarantee_letters_report")
     or not hasattr(_guarantees_mod, "render_guarantee_checks_report")
     or not hasattr(_guarantees_mod, "build_currency_type_summary")
-    or not hasattr(_guarantees_mod, "build_finished_letter_cards_html")
 ):
     _guarantees_mod = importlib.reload(_guarantees_mod)
 GUARANTEE_DEFAULT_START_DATE = _guarantees_mod.DEFAULT_START_DATE
