@@ -295,37 +295,37 @@ class TestSocialInsuranceReport(unittest.TestCase):
 
     def test_excel_export_is_rtl_numeric_with_links_and_nulls(self) -> None:
         ds = prepare_social_insurance_datasets(_sample_social_insurance_bundle())
-        proj_df = build_company_project_expenses_df(ds)
-        comp_df = build_company_only_expenses_df(proj_df)
         cert_df = build_certificates_detail_df(ds)
-        chk_df = build_social_insurance_checks_df(ds)
 
-        xlsx = build_social_insurance_excel_bytes(proj_df, comp_df, cert_df, checks_df=chk_df)
+        xlsx = build_social_insurance_excel_bytes(cert_df)
         self.assertGreater(len(xlsx), 0)
 
         wb = load_workbook(BytesIO(xlsx), data_only=False)
-        for sheet in ("مصروفات كل شركة ومشروع", "مصروفات كل شركة", "كل شهادات التأمينات", "شيكات رد التأمينات"):
-            self.assertIn(sheet, wb.sheetnames)
-            self.assertTrue(wb[sheet].sheet_view.rightToLeft)
-
-        ws_proj = wb["مصروفات كل شركة ومشروع"]
-        proj_headers = {ws_proj.cell(4, ci).value: ci for ci in range(1, ws_proj.max_column + 1)}
-        # Row 5 is البرج الأيقوني where المستحق صرفه is None
-        self.assertIsNone(ws_proj.cell(5, proj_headers["المستحق صرفه من تامينات اجتماعيه"]).value)
-        # Numeric expense cell uses Excel money format
-        exp_cell = ws_proj.cell(5, proj_headers["مصروفات تامينات اجتماعية"])
-        self.assertAlmostEqual(float(exp_cell.value), 300000.0)
-        self.assertEqual(exp_cell.number_format, EXCEL_MONEY_FORMAT)
-        # Totals row at row 8
-        self.assertEqual(ws_proj.cell(8, 1).value, "الإجمالي")
-        self.assertAlmostEqual(float(ws_proj.cell(8, proj_headers["مصروفات تامينات اجتماعية"]).value), 900000.0)
+        self.assertEqual(wb.sheetnames, ["كل شهادات التأمينات"])
 
         ws_cert = wb["كل شهادات التأمينات"]
+        self.assertTrue(ws_cert.sheet_view.rightToLeft)
+        self.assertEqual(ws_cert.cell(1, 1).value, "كل بيانات شهادات التأمينات")
+
         cert_headers = {ws_cert.cell(4, ci).value: ci for ci in range(1, ws_cert.max_column + 1)}
+        for excluded in (
+            "المستحق صرفه من تامينات اجتماعيه",
+            "رد تامينات اجتماعيه (شيكات)",
+            "خصم تأمينات بالمستخلصات",
+        ):
+            self.assertNotIn(excluded, cert_headers)
+
         link_ci = cert_headers["رابط شهادة تامينات"]
+        val_ci = cert_headers["قيمة التأمين"]
         self.assertEqual(ws_cert.cell(5, link_ci).hyperlink.target, "https://drive.google.com/file/d/si501/view")
-        self.assertIsNone(ws_cert.cell(5, cert_headers["قيمة التأمين"]).value)
+        self.assertIsNone(ws_cert.cell(5, val_ci).value)
+        self.assertAlmostEqual(float(ws_cert.cell(6, val_ci).value), 250000.5)
+        self.assertEqual(ws_cert.cell(6, val_ci).number_format, EXCEL_MONEY_FORMAT)
         self.assertIsNone(ws_cert.cell(7, link_ci).value)
+
+        # Totals row at row 8
+        self.assertEqual(ws_cert.cell(8, 1).value, "الإجمالي")
+        self.assertAlmostEqual(float(ws_cert.cell(8, val_ci).value), 370000.5)
 
     def test_render_social_insurance_report_in_apptest(self) -> None:
         at = AppTest.from_function(_social_insurance_apptest_harness).run(timeout=25)
@@ -340,6 +340,8 @@ class TestSocialInsuranceReport(unittest.TestCase):
         self.assertNotIn("المستحق صرفه من تامينات اجتماعيه", rendered_md)
         self.assertNotIn("رد تامينات اجتماعيه (شيكات)", rendered_md)
         self.assertNotIn("خصم تأمينات بالمستخلصات", rendered_md)
+        self.assertNotIn("تفاصيل شيكات رد التأمينات", rendered_md)
+        self.assertEqual(len(at.expander), 0)
         select_labels = [sb.label for sb in at.selectbox]
         self.assertIn("ترتيب الجدول", select_labels)
 

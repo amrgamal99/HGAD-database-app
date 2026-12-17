@@ -139,6 +139,7 @@ import reports.social_insurance as _social_insurance_mod
 if (
     not hasattr(_social_insurance_mod, "render_social_insurance_report")
     or "sort_mode" not in inspect.signature(_social_insurance_mod.build_certificates_detail_df).parameters
+    or len(inspect.signature(_social_insurance_mod.build_social_insurance_excel_bytes).parameters) != 1
 ):
     _social_insurance_mod = importlib.reload(_social_insurance_mod)
 render_social_insurance_report = _social_insurance_mod.render_social_insurance_report

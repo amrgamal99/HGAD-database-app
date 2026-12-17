@@ -704,47 +704,21 @@ def _write_si_excel_sheet(
 
 
 def build_social_insurance_excel_bytes(
-    company_project_df: pd.DataFrame,
-    company_only_df: pd.DataFrame,
     certificates_df: pd.DataFrame,
-    checks_df: Optional[pd.DataFrame] = None,
 ) -> bytes:
-    """Build multi-sheet RTL Excel workbook for Social Insurance report."""
-    has_any = any(
-        frame is not None and not frame.empty
-        for frame in (company_project_df, company_only_df, certificates_df, checks_df)
-    )
-    if not has_any:
+    """Build single-sheet RTL Excel workbook containing all social insurance certificates."""
+    if certificates_df is None or certificates_df.empty:
         return b""
 
     buffer = BytesIO()
     with pd.ExcelWriter(buffer, engine="xlsxwriter") as writer:
         _write_si_excel_sheet(
             writer,
-            company_project_df,
-            "مصروفات كل شركة ومشروع",
-            "مصروفات التأمينات الاجتماعية — كل شركة وكل مشروع",
-        )
-        _write_si_excel_sheet(
-            writer,
-            company_only_df,
-            "مصروفات كل شركة",
-            "مصروفات التأمينات الاجتماعية — إجمالي كل شركة",
-        )
-        _write_si_excel_sheet(
-            writer,
             certificates_df,
             "كل شهادات التأمينات",
-            "بيان كل شهادات التأمينات الاجتماعية (مرتبة حسب المصنع والشركة والمشروع)",
+            "كل بيانات شهادات التأمينات",
             link_col_name="رابط شهادة تامينات",
         )
-        if checks_df is not None and not checks_df.empty:
-            _write_si_excel_sheet(
-                writer,
-                checks_df,
-                "شيكات رد التأمينات",
-                "شيكات رد وصرف التأمينات الاجتماعية",
-            )
     return buffer.getvalue()
 
 
@@ -931,17 +905,10 @@ def render_social_insurance_report(conn: Optional[Client]) -> None:
         active_sort = "default"
 
     company_project_df = build_company_project_expenses_df(filtered)
-    company_only_df = build_company_only_expenses_df(company_project_df)
     certificates_df = build_certificates_detail_df(filtered, sort_mode=active_sort)
-    checks_df = build_social_insurance_checks_df(filtered)
     kpis = compute_social_insurance_kpis(company_project_df, certificates_df)
 
-    excel_bytes = build_social_insurance_excel_bytes(
-        company_project_df,
-        company_only_df,
-        certificates_df,
-        checks_df=checks_df,
-    )
+    excel_bytes = build_social_insurance_excel_bytes(certificates_df)
     h1, h2 = st.columns([2.2, 1.1], gap="small")
     with h1:
         st.markdown(
@@ -959,7 +926,7 @@ def render_social_insurance_report(conn: Optional[Client]) -> None:
                 use_container_width=True,
             )
 
-    if company_project_df.empty and certificates_df.empty and checks_df.empty:
+    if company_project_df.empty and certificates_df.empty:
         st.info("لا توجد بيانات مطابقة للتصفية المحددة.")
         return
 
@@ -994,33 +961,3 @@ def render_social_insurance_report(conn: Optional[Client]) -> None:
             column_config=cert_col_cfg,
             hide_index=True,
         )
-
-    # 4. شيكات رد التأمينات الاجتماعية وتفاصيل التدفق (إن وجدت)
-    flow_df = filtered.get("financial_flow", pd.DataFrame())
-    if not checks_df.empty or (flow_df is not None and not flow_df.empty):
-        with st.expander("💳 تفاصيل شيكات رد التأمينات وحركات دفتر التدفق", expanded=False):
-            if not checks_df.empty:
-                st.markdown("**شيكات رد التأمينات الاجتماعية**")
-                render_selectable_dataframe(checks_df, key="si_checks_detail_tbl", hide_index=True)
-            if flow_df is not None and not flow_df.empty:
-                flow_cols = [
-                    c
-                    for c in (
-                        "اسم المصنع",
-                        "اسم الشركة",
-                        "اسم المشروع",
-                        "التاريخ",
-                        "نوع العملية",
-                        "تامينات اجتماعية",
-                        "قيمة الشيك",
-                        "الغرض من إصدار الشيك",
-                        "المستحق صرفه من تامينات اجتماعيه",
-                    )
-                    if c in flow_df.columns
-                ]
-                flow_disp = flow_df[flow_cols].sort_values(
-                    [c for c in ("اسم المصنع", "اسم الشركة", "اسم المشروع", "التاريخ") if c in flow_cols],
-                    na_position="last",
-                )
-                st.markdown("**حركات التأمينات في دفتر التدفق (v_financial_flow)**")
-                render_selectable_dataframe(flow_disp, key="si_flow_detail_tbl", hide_index=True)
