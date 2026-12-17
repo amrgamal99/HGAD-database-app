@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 from supabase import Client
 
+from components.selectable_dataframe import render_selectable_dataframe
 from db.connection import fetch_data
 from utils.data_helpers import (
     build_contract_value_details,
@@ -647,8 +648,9 @@ def _render_table(df: pd.DataFrame, title: str) -> None:
         f"<div style='direction: rtl; text-align: right; margin-top: 18px;'><h3 style='margin: 0 0 12px; color: #e5e7eb; font-weight: 800;'>{title}</h3></div>",
         unsafe_allow_html=True,
     )
-    st.dataframe(
+    render_selectable_dataframe(
         display_df,
+        key="contract_values_details_table",
         use_container_width=True,
         hide_index=True,
         column_config=column_config or None,

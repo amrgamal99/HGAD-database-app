@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 from supabase import Client
 
+from components.selectable_dataframe import render_selectable_dataframe
 from db.connection import fetch_checks_report_data
 
 CHECK_DATE = "تاريخ الشيك"
@@ -159,8 +160,9 @@ def _render_factory_cards(df: pd.DataFrame) -> None:
 
 
 def _render_checks_details(display_df: pd.DataFrame) -> None:
-    st.dataframe(
+    render_selectable_dataframe(
         display_df,
+        key="checks_details_table",
         column_config={
             "رابط نسخة الشيك": st.column_config.LinkColumn(
                 label="رابط نسخة الشيك",

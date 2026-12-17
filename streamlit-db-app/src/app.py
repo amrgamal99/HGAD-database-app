@@ -56,6 +56,7 @@ from components.filters import (
     create_primary_category_selector,
     create_financial_report_selector,
 )
+from components.selectable_dataframe import render_selectable_dataframe
 from reports.contract_values import render_contract_values_report
 from reports.invoices import render_invoices_report
 from reports.checks import (
@@ -1471,7 +1472,12 @@ def main() -> None:
                 )
 
         st.markdown('<div class="card soft">', unsafe_allow_html=True)
-        st.dataframe(df_flow_display, column_config=flow_col_config, use_container_width=True, hide_index=True)
+        render_selectable_dataframe(
+            df_flow_display,
+            key="financial_flow_table",
+            column_config=flow_col_config,
+            hide_index=True,
+        )
         st.markdown('</div>', unsafe_allow_html=True)
 
         xlsx_flow = make_excel_bytes(df_flow_display, sheet_name="دفتر_التدفق", title_line=title_flow, put_logo=False)
@@ -1564,7 +1570,12 @@ def main() -> None:
 
     st.markdown('<h3 class="hsec">البيانات</h3>', unsafe_allow_html=True)
     st.markdown('<div class="card soft">', unsafe_allow_html=True)
-    st.dataframe(df, column_config=column_config, use_container_width=True, hide_index=True)
+    render_selectable_dataframe(
+        df,
+        key=f"generic_data_table_{type_key}",
+        column_config=column_config,
+        hide_index=True,
+    )
     st.markdown('</div>', unsafe_allow_html=True)
     if type_key not in {"contract", "guarantee"}:
         _render_dataframe_summary(df, title="ملخص للبيانات", data_type=type_key)

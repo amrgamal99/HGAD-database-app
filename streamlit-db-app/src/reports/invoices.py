@@ -15,6 +15,7 @@ import pandas as pd
 import streamlit as st
 from supabase import Client
 
+from components.selectable_dataframe import render_selectable_dataframe
 from db.connection import fetch_invoice_report_data
 from utils.data_helpers import invoice_latest_rows, invoice_numeric_summary
 
@@ -321,8 +322,9 @@ def render_invoices_report(
         )
         for column in link_columns
     }
-    st.dataframe(
+    render_selectable_dataframe(
         display_df,
+        key=f"invoices_details_table_{view_key}",
         column_config=column_config or None,
         use_container_width=True,
         hide_index=True,
