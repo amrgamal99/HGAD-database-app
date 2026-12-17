@@ -614,6 +614,9 @@ def fetch_social_insurance_report_data(_supabase: Client) -> Dict[str, pd.DataFr
     }
 
 
+EXEC_SUMMARY_PERIOD_FETCH_V2 = True
+
+
 @st.cache_data(show_spinner=False)
 def fetch_executive_summary_data(_supabase: Client) -> Dict[str, pd.DataFrame]:
     """Fetch v_contract_summary and supporting tables for multi-level Executive Summary."""
@@ -631,16 +634,32 @@ def fetch_executive_summary_data(_supabase: Client) -> Dict[str, pd.DataFrame]:
     if _supabase is None:
         return empty_bundle
 
+    def _run_paginated_query(table_name: str, select_expr: str) -> pd.DataFrame:
+        page_size = 1000
+        base_query = _supabase.table(table_name).select(select_expr)
+        if not hasattr(base_query, "range"):
+            resp = base_query.execute()
+            return pd.DataFrame(resp.data or [])
+
+        rows: list[dict] = []
+        offset = 0
+        while True:
+            resp = _supabase.table(table_name).select(select_expr).range(offset, offset + page_size - 1).execute()
+            chunk = resp.data or []
+            rows.extend(chunk)
+            if len(chunk) < page_size:
+                break
+            offset += page_size
+        return pd.DataFrame(rows)
+
     def _safe_fetch_df(table_name: str, select_expr: str, fallback_expr: Optional[str] = None) -> pd.DataFrame:
         try:
-            resp = _supabase.table(table_name).select(select_expr).execute()
-            df_out = pd.DataFrame(resp.data or [])
+            df_out = _run_paginated_query(table_name, select_expr)
         except Exception:
             if not fallback_expr:
                 return pd.DataFrame()
             try:
-                resp = _supabase.table(table_name).select(fallback_expr).execute()
-                df_out = pd.DataFrame(resp.data or [])
+                df_out = _run_paginated_query(table_name, fallback_expr)
             except Exception:
                 return pd.DataFrame()
         return coerce_money_columns(df_out) if not df_out.empty else df_out
@@ -675,7 +694,7 @@ def fetch_executive_summary_data(_supabase: Client) -> Dict[str, pd.DataFrame]:
         "invoices": _safe_fetch_df("invoice", "*"),
         "checks": _safe_fetch_df(
             "checks",
-            'contractid, "تاريخ الشيك", "رابط نسخة الشيك"',
+            'checkid, companyid, contractid, "تاريخ الشيك", "تاريخ استلام شيك", "قيمة الشيك", "الغرض من إصدار الشيك", "السنة_المالية_المحاسبية"',
             "*",
         ),
         "guarantees": _safe_fetch_df(
@@ -685,7 +704,7 @@ def fetch_executive_summary_data(_supabase: Client) -> Dict[str, pd.DataFrame]:
         ),
         "certificates": _safe_fetch_df(
             "social_insurance_certificate",
-            'contractid, "تاريخ الإصدار", "رابط شهادة تامينات"',
+            'certificateid, companyid, contractid, "تاريخ الإصدار", "قيمة التأمين"',
             "*",
         ),
     }

@@ -66,6 +66,7 @@ if (
     or not hasattr(_conn_mod, "fetch_social_insurance_report_data")
     or not hasattr(_conn_mod, "fetch_executive_summary_data")
     or not hasattr(_conn_mod, "coerce_money_columns")
+    or not getattr(_conn_mod, "EXEC_SUMMARY_PERIOD_FETCH_V2", False)
 ):
     _conn_mod = importlib.reload(_conn_mod)
 get_db_connection = _conn_mod.get_db_connection
@@ -150,6 +151,7 @@ render_social_insurance_report = _social_insurance_mod.render_social_insurance_r
 import reports.executive_summary as _exec_summary_mod
 if (
     not hasattr(_exec_summary_mod, "render_executive_summary_report")
+    or not hasattr(_exec_summary_mod, "build_monthly_summary_df")
     or hasattr(_exec_summary_mod, "LINK_COLUMNS")
     or hasattr(_exec_summary_mod, "compute_project_insight_flags")
     or "فجوة التحصيل عن الأعمال" in getattr(_exec_summary_mod, "PROJECT_DETAIL_COLUMNS", [])

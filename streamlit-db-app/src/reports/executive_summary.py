@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 import html
 import inspect
 from io import BytesIO
@@ -23,6 +24,93 @@ from utils.money_format import (
 
 EXECUTIVE_EXCEL_FILE_NAME = "الملخص_التنفيذي_المشاريع_الشركات_المصانع.xlsx"
 UNASSIGNED_FACTORY_LABEL = "غير محدد / بدون مصنع"
+
+ARABIC_MONTHS: dict[int, str] = {
+    1: "يناير",
+    2: "فبراير",
+    3: "مارس",
+    4: "أبريل",
+    5: "مايو",
+    6: "يونيو",
+    7: "يوليو",
+    8: "أغسطس",
+    9: "سبتمبر",
+    10: "أكتوبر",
+    11: "نوفمبر",
+    12: "ديسمبر",
+}
+
+PERIOD_PROJECT_COLUMNS: list[str] = [
+    "اسم المصنع",
+    "اسم الشركة",
+    "اسم المشروع",
+    "تاريخ التعاقد",
+    "قيمة التعاقد",
+    "حجم الاعمال المنفذة",
+    "نسبة الاعمال المنفذة",
+    "الدفعه المقدمه",
+    "التحصيلات",
+    "المستحق صرفه",
+    "المستحق صرفه من تامينات اجتماعيه",
+    "المتبقي من دفعات المقدمه",
+    "مصروفات تامينات اجتماعية",
+    "مواد اوليه",
+    "مقاولين باطن",
+]
+
+PERIOD_COMPANY_COLUMNS: list[str] = [
+    "اسم المصنع",
+    "اسم الشركة",
+    "عدد المشاريع",
+    "قيمة التعاقد",
+    "حجم الاعمال المنفذة",
+    "الدفعه المقدمه",
+    "التحصيلات",
+    "المستحق صرفه",
+    "المستحق صرفه من تامينات اجتماعيه",
+    "المتبقي من دفعات المقدمه",
+    "مصروفات تامينات اجتماعية",
+    "مواد اوليه",
+    "مقاولين باطن",
+]
+
+PERIOD_FACTORY_COLUMNS: list[str] = [
+    "اسم المصنع",
+    "عدد الشركات",
+    "عدد المشاريع",
+    "أكبر بند موردين",
+    "قيمة التعاقد",
+    "حجم الاعمال المنفذة",
+    "الدفعه المقدمه",
+    "التحصيلات",
+    "المستحق صرفه",
+    "المستحق صرفه من تامينات اجتماعيه",
+    "المتبقي من دفعات المقدمه",
+    "مصروفات تامينات اجتماعية",
+    "مواد اوليه",
+    "مقاولين باطن",
+]
+
+MONTHLY_SUMMARY_COLUMNS: list[str] = [
+    "السنة",
+    "الشهر",
+    "حجم الاعمال المنفذة",
+    "الدفعه المقدمه",
+    "التحصيلات",
+    "المستحق صرفه",
+    "المستحق صرفه من تامينات اجتماعيه",
+    "المتبقي من دفعات المقدمه",
+    "مصروفات تامينات اجتماعية",
+    "مواد اوليه",
+    "مقاولين باطن",
+]
+
+PERIOD_SUPPLIER_BREAKDOWN_COLUMNS: list[str] = [
+    "اسم المصنع",
+    "المواد الخام",
+    "اسم المورد",
+    "القيمة خلال الفترة",
+]
 
 SUMMARY_MONEY_COLUMNS: tuple[str, ...] = (
     "قيمة التعاقد",
@@ -158,11 +246,119 @@ def _clean_factory(val: Any) -> str:
     return _clean_text(val, UNASSIGNED_FACTORY_LABEL)
 
 
+_AR_TRANSLIT = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي", "ئ": "ي"})
+
+
+def _normalize_ar(val: Any) -> str:
+    return " ".join(_clean_text(val, "").translate(_AR_TRANSLIT).lower().split())
+
+
 def _format_iso_date(val: Any) -> str:
     if val is None or (isinstance(val, float) and pd.isna(val)):
         return ""
     parsed = pd.to_datetime(val, errors="coerce")
     return "" if pd.isna(parsed) else parsed.date().isoformat()
+
+
+def _format_year_month(val: Any) -> str:
+    if val is None or (isinstance(val, float) and pd.isna(val)):
+        return ""
+    parsed = pd.to_datetime(val, errors="coerce")
+    return "" if pd.isna(parsed) else f"{parsed.year:04d}-{parsed.month:02d}"
+
+
+def _normalize_ym_range(
+    start_ym: Optional[tuple[int, int]],
+    end_ym: Optional[tuple[int, int]],
+) -> tuple[Optional[tuple[int, int]], Optional[tuple[int, int]]]:
+    if start_ym is None and end_ym is None:
+        return None, None
+    s = (int(start_ym[0]), int(start_ym[1])) if start_ym is not None else None
+    e = (int(end_ym[0]), int(end_ym[1])) if end_ym is not None else None
+    if s is not None and e is not None and s > e:
+        return e, s
+    return s, e
+
+
+def format_period_label(
+    start_ym: Optional[tuple[int, int]],
+    end_ym: Optional[tuple[int, int]],
+) -> str:
+    """Human-readable Arabic month/year period label with NO day numbers."""
+    s, e = _normalize_ym_range(start_ym, end_ym)
+    if s is None and e is None:
+        return "كل الفترات"
+    if s is None:
+        s = e
+    if e is None:
+        e = s
+    assert s is not None and e is not None
+    s_lbl = f"{ARABIC_MONTHS.get(s[1], str(s[1]))} {s[0]}"
+    e_lbl = f"{ARABIC_MONTHS.get(e[1], str(e[1]))} {e[0]}"
+    months_cnt = (e[0] - s[0]) * 12 + (e[1] - s[1]) + 1
+    if s == e:
+        return f"{s_lbl} (شهر واحد)"
+    return f"{s_lbl} ← {e_lbl} ({months_cnt} شهور)"
+
+
+def _filter_df_by_ym(
+    df: Optional[pd.DataFrame],
+    date_cols: tuple[str, ...],
+    start_ym: Optional[tuple[int, int]],
+    end_ym: Optional[tuple[int, int]],
+) -> pd.DataFrame:
+    """Filter DataFrame rows to [start_ym, end_ym] by year-month only (no day boundary issues)."""
+    if df is None or df.empty:
+        return pd.DataFrame()
+    avail = [c for c in date_cols if c in df.columns]
+    if not avail:
+        return pd.DataFrame()
+
+    eff = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
+    for col in avail:
+        parsed = pd.to_datetime(df[col], errors="coerce")
+        eff = eff.combine_first(parsed)
+
+    work = df.copy()
+    work["_year"] = eff.dt.year
+    work["_month"] = eff.dt.month
+    work = work[work["_year"].notna() & work["_month"].notna()].copy()
+    if work.empty:
+        return work
+
+    work["_year"] = work["_year"].astype(int)
+    work["_month"] = work["_month"].astype(int)
+    work["_ym_key"] = work["_year"] * 100 + work["_month"]
+
+    s, e = _normalize_ym_range(start_ym, end_ym)
+    if s is not None:
+        work = work[work["_ym_key"] >= s[0] * 100 + s[1]]
+    if e is not None:
+        work = work[work["_ym_key"] <= e[0] * 100 + e[1]]
+    return work
+
+
+def get_available_years(raw_data: dict[str, pd.DataFrame]) -> list[int]:
+    """Collect sorted distinct years (descending) from transactional tables and contracts."""
+    years: set[int] = set()
+    sources = (
+        ("invoices", ("تاريخ إصدار المستخلص",)),
+        ("checks", ("تاريخ استلام شيك", "تاريخ الشيك")),
+        ("certificates", ("تاريخ الإصدار",)),
+        ("supplier_costs", ("من تاريخ", "الي تاريخ")),
+        ("contracts", ("تاريخ التعاقد",)),
+    )
+    for key, cols in sources:
+        frame = raw_data.get(key)
+        if frame is None or frame.empty:
+            continue
+        for col in cols:
+            if col in frame.columns:
+                yrs = pd.to_datetime(frame[col], errors="coerce").dt.year.dropna()
+                years.update(int(y) for y in yrs.unique())
+    if not years:
+        years.add(date.today().year)
+    return sorted(years, reverse=True)
 
 
 def _safe_float(val: Any) -> Optional[float]:
@@ -251,6 +447,209 @@ def _has_2026_activity(row: pd.Series) -> bool:
     return False
 
 
+def _has_period_activity(row: dict[str, Any]) -> bool:
+    cols = (
+        "حجم الاعمال المنفذة",
+        "الدفعه المقدمه",
+        "التحصيلات",
+        "المستحق صرفه",
+        "المستحق صرفه من تامينات اجتماعيه",
+        "المتبقي من دفعات المقدمه",
+        "مصروفات تامينات اجتماعية",
+        "مواد اوليه",
+        "مقاولين باطن",
+    )
+    for col in cols:
+        val = _safe_float(row.get(col))
+        if val is not None and abs(val) > 0:
+            return True
+    return False
+
+
+def _null_if_zero(val: Optional[float]) -> Optional[float]:
+    if val is None:
+        return None
+    return None if abs(val) < 1e-9 else float(val)
+
+
+def _compute_inv_exec_total(grp: pd.DataFrame) -> float:
+    """Replicate SQL COALESCE(SUM(إجمالي المستخلص شامل الضريبة), SUM(قيمة المستخلص قبل الخصومات), 0)."""
+    s_tot = _safe_sum(grp["إجمالي المستخلص شامل الضريبة"]) if "إجمالي المستخلص شامل الضريبة" in grp.columns else None
+    if s_tot is not None:
+        return float(s_tot)
+    s_pre = _safe_sum(grp["قيمة المستخلص قبل الخصومات"]) if "قيمة المستخلص قبل الخصومات" in grp.columns else None
+    if s_pre is not None:
+        return float(s_pre)
+    return 0.0
+
+
+def _build_period_projects_df(
+    raw_data: dict[str, pd.DataFrame],
+    *,
+    start_ym: Optional[tuple[int, int]],
+    end_ym: Optional[tuple[int, int]],
+    factory_name: Optional[str] = None,
+    company_name: Optional[str] = None,
+    project_name: Optional[str] = None,
+    only_active_in_period: bool = True,
+) -> pd.DataFrame:
+    companies_df = raw_data.get("companies", pd.DataFrame())
+    contracts_df = raw_data.get("contracts", pd.DataFrame())
+    suppliers_df = raw_data.get("suppliers", pd.DataFrame())
+    company_map, contract_id_map, _ = _build_context_lookups(companies_df, contracts_df)
+    if not contract_id_map:
+        return pd.DataFrame(columns=PERIOD_PROJECT_COLUMNS)
+
+    sup_is_sub: dict[Any, bool] = {}
+    if suppliers_df is not None and not suppliers_df.empty and "supplierid" in suppliers_df.columns:
+        for _, srow in suppliers_df.iterrows():
+            sid = srow.get("supplierid")
+            if pd.notna(sid):
+                sup_is_sub[sid] = _normalize_ar(srow.get("المواد الخام")) == "مقاول باطن"
+
+    inv_f = _filter_df_by_ym(raw_data.get("invoices"), ("تاريخ إصدار المستخلص",), start_ym, end_ym)
+    chk_f = _filter_df_by_ym(raw_data.get("checks"), ("تاريخ استلام شيك", "تاريخ الشيك"), start_ym, end_ym)
+    cert_f = _filter_df_by_ym(raw_data.get("certificates"), ("تاريخ الإصدار",), start_ym, end_ym)
+    sup_f = _filter_df_by_ym(raw_data.get("supplier_costs"), ("من تاريخ", "الي تاريخ"), start_ym, end_ym)
+
+    inv_by_ct: dict[Any, dict[str, float]] = {}
+    if not inv_f.empty and "contractid" in inv_f.columns:
+        for ctid, grp in inv_f[inv_f["contractid"].notna()].groupby("contractid", dropna=True):
+            adv_d1 = _safe_sum(grp["خصم دفعة مقدمة"]) if "خصم دفعة مقدمة" in grp.columns else None
+            adv_d2 = _safe_sum(grp["خصم دفعة مقدمة 2"]) if "خصم دفعة مقدمة 2" in grp.columns else None
+            net_due = _safe_sum(grp["صافي المستحق بعد الخصومات"]) if "صافي المستحق بعد الخصومات" in grp.columns else None
+            si_ded = _safe_sum(grp["تامينات اجتماعية"]) if "تامينات اجتماعية" in grp.columns else None
+            inv_by_ct[ctid] = {
+                "exec": _compute_inv_exec_total(grp),
+                "adv_ded": float((adv_d1 or 0.0) + (adv_d2 or 0.0)),
+                "delta": float(net_due or 0.0),
+                "delta_ins": float(si_ded or 0.0),
+            }
+
+    chk_by_ct: dict[Any, dict[str, Any]] = {}
+    if not chk_f.empty and "contractid" in chk_f.columns:
+        for ctid, grp in chk_f[chk_f["contractid"].notna()].groupby("contractid", dropna=True):
+            purposes = grp["الغرض من إصدار الشيك"].map(_normalize_ar) if "الغرض من إصدار الشيك" in grp.columns else pd.Series("", index=grp.index)
+            is_adv = purposes == "دفعه مقدمه"
+            is_pay = purposes == "سداد مستخلص"
+            is_ins = purposes == "رد تامينات اجتماعيه"
+            vals = pd.to_numeric(grp["قيمة الشيك"].map(parse_numeric_scalar), errors="coerce") if "قيمة الشيك" in grp.columns else pd.Series(dtype="float64")
+            adv_sum = float(vals[is_adv].sum()) if is_adv.any() else 0.0
+            col_sum = float(vals.sum()) if vals.notna().any() else 0.0
+            pay_sum = float(vals[is_pay].sum()) if is_pay.any() else 0.0
+            ins_sum = float(vals[is_ins].sum()) if is_ins.any() else 0.0
+            chk_by_ct[ctid] = {
+                "adv": adv_sum,
+                "coll": col_sum,
+                "delta": -pay_sum,
+                "delta_ins": -ins_sum,
+                "has_non_adv": bool((~is_adv).any()),
+            }
+
+    cert_by_ct: dict[Any, float] = {}
+    if not cert_f.empty and "contractid" in cert_f.columns and "قيمة التأمين" in cert_f.columns:
+        for ctid, grp in cert_f[cert_f["contractid"].notna()].groupby("contractid", dropna=True):
+            val = _safe_sum(grp["قيمة التأمين"])
+            if val is not None:
+                cert_by_ct[ctid] = float(val)
+
+    mat_by_ct: dict[Any, float] = {}
+    sub_by_ct: dict[Any, float] = {}
+    if not sup_f.empty and "contractid" in sup_f.columns and "القيمة خلال الفترة" in sup_f.columns:
+        for _, srow in sup_f[sup_f["contractid"].notna()].iterrows():
+            ctid = srow.get("contractid")
+            amt = _safe_float(srow.get("القيمة خلال الفترة"))
+            if amt is None:
+                continue
+            sid = srow.get("supplierid")
+            is_sub = _normalize_ar(srow.get("المواد الخام")) == "مقاول باطن" if "المواد الخام" in sup_f.columns and pd.notna(srow.get("المواد الخام")) else sup_is_sub.get(sid, False)
+            if is_sub:
+                sub_by_ct[ctid] = sub_by_ct.get(ctid, 0.0) + float(amt)
+            else:
+                mat_by_ct[ctid] = mat_by_ct.get(ctid, 0.0) + float(amt)
+
+    rows: list[dict[str, Any]] = []
+    for ctid, ctx in contract_id_map.items():
+        cid = ctx.get("companyid")
+        comp_ctx = company_map.get(cid, {}) if pd.notna(cid) else {}
+        fac = ctx.get("اسم المصنع") or comp_ctx.get("اسم المصنع") or UNASSIGNED_FACTORY_LABEL
+        comp = ctx.get("اسم الشركة") or comp_ctx.get("اسم الشركة") or "غير محدد"
+        proj = ctx.get("اسم المشروع") or "غير محدد"
+        contract_date_ym = _format_year_month(ctx.get("تاريخ التعاقد"))
+        contract_val = ctx.get("قيمة التعاقد")
+
+        inv_info = inv_by_ct.get(ctid)
+        chk_info = chk_by_ct.get(ctid)
+
+        exec_val = float(inv_info["exec"]) if inv_info else 0.0
+        exec_pct = _safe_ratio_pct(exec_val, contract_val)
+        adv_val = _null_if_zero(chk_info["adv"]) if chk_info else None
+        coll_val = _null_if_zero(chk_info["coll"]) if chk_info else None
+
+        has_balance_tx = bool(inv_info is not None or (chk_info is not None and chk_info["has_non_adv"]))
+        due_val = float((inv_info["delta"] if inv_info else 0.0) + (chk_info["delta"] if chk_info else 0.0)) if has_balance_tx else None
+
+        cid_int = None
+        try:
+            cid_int = int(cid) if pd.notna(cid) else None
+        except Exception:
+            cid_int = None
+        if cid_int == 2 and has_balance_tx:
+            si_due = _null_if_zero((inv_info["delta_ins"] if inv_info else 0.0) + (chk_info["delta_ins"] if chk_info else 0.0))
+        else:
+            si_due = None
+
+        adv_rem = _null_if_zero((adv_val or 0.0) - (inv_info["adv_ded"] if inv_info else 0.0))
+        si_exp = _null_if_zero(cert_by_ct.get(ctid))
+        mat_val = _null_if_zero(mat_by_ct.get(ctid))
+        sub_val = _null_if_zero(sub_by_ct.get(ctid))
+
+        row_dict: dict[str, Any] = {
+            "اسم المصنع": fac,
+            "اسم الشركة": comp,
+            "اسم المشروع": proj,
+            "تاريخ التعاقد": contract_date_ym,
+            "قيمة التعاقد": contract_val,
+            "حجم الاعمال المنفذة": exec_val,
+            "نسبة الاعمال المنفذة": exec_pct,
+            "الدفعه المقدمه": adv_val,
+            "التحصيلات": coll_val,
+            "المستحق صرفه": due_val,
+            "المستحق صرفه من تامينات اجتماعيه": si_due,
+            "المتبقي من دفعات المقدمه": adv_rem,
+            "مصروفات تامينات اجتماعية": si_exp,
+            "مواد اوليه": mat_val,
+            "مقاولين باطن": sub_val,
+        }
+        if only_active_in_period and not _has_period_activity(row_dict):
+            continue
+        rows.append(row_dict)
+
+    out = pd.DataFrame(rows, columns=PERIOD_PROJECT_COLUMNS)
+    if out.empty:
+        return pd.DataFrame(columns=PERIOD_PROJECT_COLUMNS)
+
+    if factory_name and factory_name != "الكل":
+        out = out[out["اسم المصنع"] == factory_name]
+    if company_name and company_name != "الكل":
+        out = out[out["اسم الشركة"] == company_name]
+    if project_name and project_name != "الكل":
+        out = out[out["اسم المشروع"] == project_name]
+
+    if out.empty:
+        return pd.DataFrame(columns=PERIOD_PROJECT_COLUMNS)
+
+    for col in (*SUMMARY_MONEY_COLUMNS, *SUMMARY_PCT_COLUMNS):
+        if col in out.columns:
+            out[col] = pd.to_numeric(out[col], errors="coerce").astype("float64")
+
+    return out.sort_values(
+        ["اسم المصنع", "اسم الشركة", "قيمة التعاقد"],
+        ascending=[True, True, False],
+        na_position="last",
+    ).reset_index(drop=True)
+
+
 def build_projects_summary_df(
     raw_data: dict[str, pd.DataFrame],
     *,
@@ -258,8 +657,23 @@ def build_projects_summary_df(
     company_name: Optional[str] = None,
     project_name: Optional[str] = None,
     only_2026_active: bool = False,
+    start_ym: Optional[tuple[int, int]] = None,
+    end_ym: Optional[tuple[int, int]] = None,
+    only_active_in_period: bool = True,
 ) -> pd.DataFrame:
-    """Build project-level executive summary from v_contract_summary + contract/company context."""
+    """Build project-level executive summary from transactional tables (year-month period) or v_contract_summary."""
+    s_ym, e_ym = _normalize_ym_range(start_ym, end_ym)
+    if s_ym is not None or e_ym is not None:
+        return _build_period_projects_df(
+            raw_data,
+            start_ym=s_ym,
+            end_ym=e_ym,
+            factory_name=factory_name,
+            company_name=company_name,
+            project_name=project_name,
+            only_active_in_period=only_active_in_period,
+        )
+
     summary_raw = raw_data.get("contract_summary", pd.DataFrame())
     if summary_raw is None or summary_raw.empty:
         return pd.DataFrame(columns=PROJECT_DETAIL_COLUMNS)
@@ -394,7 +808,8 @@ def build_projects_summary_df(
 
 
 def _rollup_group_metrics(grp: pd.DataFrame) -> dict[str, Any]:
-    """Aggregate money metrics with min_count=1 and compute weighted 2026 percentages (never summing %)."""
+    """Aggregate money metrics with min_count=1 and compute weighted 2026 percentages if present."""
+    has_2026 = "حجم الاعمال المنفذة 2026" in grp.columns
     rollup_money_cols = (
         "قيمة التعاقد",
         "حجم الاعمال المنفذة",
@@ -402,32 +817,44 @@ def _rollup_group_metrics(grp: pd.DataFrame) -> dict[str, Any]:
         "المستحق صرفه",
         "الدفعه المقدمه",
         "المتبقي من دفعات المقدمه",
-        "حجم الاعمال المنفذة 2026",
-        "حجم الاعمال المنفذة الفعليه 2026",
-        "التحصيلات 2026",
-        "التحصيلات الفعليه 2026",
+        *(
+            (
+                "حجم الاعمال المنفذة 2026",
+                "حجم الاعمال المنفذة الفعليه 2026",
+                "التحصيلات 2026",
+                "التحصيلات الفعليه 2026",
+                "مواد اوليه 2026",
+                "مقاولين باطن 2026",
+                "مصروفات تامينات اجتماعية 2026",
+            )
+            if has_2026
+            else ()
+        ),
         "مواد اوليه",
-        "مواد اوليه 2026",
         "مقاولين باطن",
-        "مقاولين باطن 2026",
         "مصروفات تامينات اجتماعية",
-        "مصروفات تامينات اجتماعية 2026",
         "المستحق صرفه من تامينات اجتماعيه",
     )
     res: dict[str, Any] = {
         col: _safe_sum(grp[col]) if col in grp.columns else None
         for col in rollup_money_cols
     }
-    c_val = res["قيمة التعاقد"]
-    res["نسبة الاعمال المنفذة 2026"] = _safe_ratio_pct(res["حجم الاعمال المنفذة 2026"], c_val)
-    res["نسبة الاعمال المنفذة الفعليه 2026"] = _safe_ratio_pct(res["حجم الاعمال المنفذة الفعليه 2026"], c_val)
+    if has_2026:
+        c_val = res["قيمة التعاقد"]
+        res["نسبة الاعمال المنفذة 2026"] = _safe_ratio_pct(res["حجم الاعمال المنفذة 2026"], c_val)
+        res["نسبة الاعمال المنفذة الفعليه 2026"] = _safe_ratio_pct(res["حجم الاعمال المنفذة الفعليه 2026"], c_val)
     return res
 
 
 def build_companies_summary_df(projects_df: pd.DataFrame) -> pd.DataFrame:
-    """Aggregate project summary metrics by (factory, company) with weighted 2026 ratios."""
+    """Aggregate project summary metrics by (factory, company) cleanly for both period and all-time modes."""
+    target_cols = (
+        COMPANY_SUMMARY_COLUMNS
+        if projects_df is not None and "حجم الاعمال المنفذة 2026" in projects_df.columns
+        else PERIOD_COMPANY_COLUMNS
+    )
     if projects_df is None or projects_df.empty:
-        return pd.DataFrame(columns=COMPANY_SUMMARY_COLUMNS)
+        return pd.DataFrame(columns=target_cols)
 
     rows: list[dict[str, Any]] = []
     for (fac, comp), grp in projects_df.groupby(["اسم المصنع", "اسم الشركة"], dropna=False, sort=False):
@@ -441,7 +868,7 @@ def build_companies_summary_df(projects_df: pd.DataFrame) -> pd.DataFrame:
         }
         rows.append(row)
 
-    out = pd.DataFrame(rows, columns=COMPANY_SUMMARY_COLUMNS)
+    out = pd.DataFrame(rows, columns=target_cols)
     for col in out.columns:
         if col in SUMMARY_MONEY_COLUMNS or col in SUMMARY_PCT_COLUMNS:
             out[col] = pd.to_numeric(out[col], errors="coerce").astype("float64")
@@ -454,11 +881,22 @@ def build_factory_supplier_breakdown_df(
     factory_name: Optional[str] = None,
     company_name: Optional[str] = None,
     only_2026_active: bool = False,
+    start_ym: Optional[tuple[int, int]] = None,
+    end_ym: Optional[tuple[int, int]] = None,
 ) -> pd.DataFrame:
     """Aggregate supplier_monthly_cost + supplier by factory, raw material, and supplier name."""
+    s_ym, e_ym = _normalize_ym_range(start_ym, end_ym)
+    period_mode = s_ym is not None or e_ym is not None
+    target_cols = PERIOD_SUPPLIER_BREAKDOWN_COLUMNS if period_mode else SUPPLIER_BREAKDOWN_COLUMNS
+
     costs = raw_data.get("supplier_costs", pd.DataFrame())
     if costs is None or costs.empty:
-        return pd.DataFrame(columns=SUPPLIER_BREAKDOWN_COLUMNS)
+        return pd.DataFrame(columns=target_cols)
+
+    if period_mode:
+        costs = _filter_df_by_ym(costs, ("من تاريخ", "الي تاريخ"), s_ym, e_ym)
+        if costs.empty:
+            return pd.DataFrame(columns=target_cols)
 
     companies_df = raw_data.get("companies", pd.DataFrame())
     suppliers_df = raw_data.get("suppliers", pd.DataFrame())
@@ -521,21 +959,26 @@ def build_factory_supplier_breakdown_df(
         enriched = enriched[enriched["اسم المصنع"] == factory_name]
     if company_name and company_name != "الكل":
         enriched = enriched[enriched["اسم الشركة"] == company_name]
-    if only_2026_active and not enriched.empty:
+    if only_2026_active and not period_mode and not enriched.empty:
         enriched = enriched[enriched["قيمة 2026"].notna() & (enriched["قيمة 2026"] != 0)]
 
     if enriched.empty:
-        return pd.DataFrame(columns=SUPPLIER_BREAKDOWN_COLUMNS)
+        return pd.DataFrame(columns=target_cols)
+
+    agg_spec: dict[str, Any] = {"القيمة خلال الفترة": lambda s: _safe_sum(s)}
+    if not period_mode:
+        agg_spec["قيمة 2026"] = lambda s: _safe_sum(s)
 
     grouped = (
         enriched.groupby(["اسم المصنع", "المواد الخام", "اسم المورد"], dropna=False, as_index=False)
-        .agg({"القيمة خلال الفترة": lambda s: _safe_sum(s), "قيمة 2026": lambda s: _safe_sum(s)})
+        .agg(agg_spec)
     )
     for col in ("القيمة خلال الفترة", "قيمة 2026"):
-        grouped[col] = pd.to_numeric(grouped[col], errors="coerce").astype("float64")
+        if col in grouped.columns:
+            grouped[col] = pd.to_numeric(grouped[col], errors="coerce").astype("float64")
 
     return (
-        grouped[SUPPLIER_BREAKDOWN_COLUMNS]
+        grouped[target_cols]
         .sort_values(["اسم المصنع", "القيمة خلال الفترة"], ascending=[True, False], na_position="last")
         .reset_index(drop=True)
     )
@@ -546,8 +989,13 @@ def build_factories_summary_df(
     supplier_breakdown_df: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
     """Aggregate project summary metrics by factory (preserving NULL factory explicitly)."""
+    target_cols = (
+        FACTORY_SUMMARY_COLUMNS
+        if projects_df is not None and "حجم الاعمال المنفذة 2026" in projects_df.columns
+        else PERIOD_FACTORY_COLUMNS
+    )
     if projects_df is None or projects_df.empty:
-        return pd.DataFrame(columns=FACTORY_SUMMARY_COLUMNS)
+        return pd.DataFrame(columns=target_cols)
 
     top_mat_by_factory: dict[str, str] = {}
     if supplier_breakdown_df is not None and not supplier_breakdown_df.empty:
@@ -577,11 +1025,170 @@ def build_factories_summary_df(
             }
         )
 
-    out = pd.DataFrame(rows, columns=FACTORY_SUMMARY_COLUMNS)
+    out = pd.DataFrame(rows, columns=target_cols)
     for col in out.columns:
         if col in SUMMARY_MONEY_COLUMNS or col in SUMMARY_PCT_COLUMNS:
             out[col] = pd.to_numeric(out[col], errors="coerce").astype("float64")
     return out.sort_values("قيمة التعاقد", ascending=False, na_position="last").reset_index(drop=True)
+
+
+def build_monthly_summary_df(
+    raw_data: dict[str, pd.DataFrame],
+    *,
+    factory_name: Optional[str] = None,
+    company_name: Optional[str] = None,
+    project_name: Optional[str] = None,
+    start_ym: Optional[tuple[int, int]] = None,
+    end_ym: Optional[tuple[int, int]] = None,
+) -> pd.DataFrame:
+    """Build chronological (السنة, الشهر) executive rollup with NO days from transactional tables."""
+    s_ym, e_ym = _normalize_ym_range(start_ym, end_ym)
+    companies_df = raw_data.get("companies", pd.DataFrame())
+    contracts_df = raw_data.get("contracts", pd.DataFrame())
+    suppliers_df = raw_data.get("suppliers", pd.DataFrame())
+    company_map, contract_id_map, _ = _build_context_lookups(companies_df, contracts_df)
+
+    sup_is_sub: dict[Any, bool] = {}
+    if suppliers_df is not None and not suppliers_df.empty and "supplierid" in suppliers_df.columns:
+        for _, srow in suppliers_df.iterrows():
+            sid = srow.get("supplierid")
+            if pd.notna(sid):
+                sup_is_sub[sid] = _normalize_ar(srow.get("المواد الخام")) == "مقاول باطن"
+
+    def _matches_context(df: pd.DataFrame) -> pd.DataFrame:
+        if df.empty:
+            return df
+        facs: list[str] = []
+        comps: list[str] = []
+        projs: list[str] = []
+        cids: list[Any] = []
+        for _, r in df.iterrows():
+            ctid = r.get("contractid")
+            cid = r.get("companyid")
+            ct_ctx = contract_id_map.get(ctid, {}) if pd.notna(ctid) else {}
+            resolved_cid = cid if pd.notna(cid) else ct_ctx.get("companyid")
+            cp_ctx = company_map.get(resolved_cid, {}) if pd.notna(resolved_cid) else {}
+            facs.append(ct_ctx.get("اسم المصنع") or cp_ctx.get("اسم المصنع") or UNASSIGNED_FACTORY_LABEL)
+            comps.append(ct_ctx.get("اسم الشركة") or cp_ctx.get("اسم الشركة") or "غير محدد")
+            projs.append(ct_ctx.get("اسم المشروع") or "")
+            cids.append(resolved_cid)
+        out = df.copy()
+        out["_fac"] = facs
+        out["_comp"] = comps
+        out["_proj"] = projs
+        out["_cid"] = cids
+        if factory_name and factory_name != "الكل":
+            out = out[out["_fac"] == factory_name]
+        if company_name and company_name != "الكل":
+            out = out[out["_comp"] == company_name]
+        if project_name and project_name != "الكل":
+            out = out[out["_proj"] == project_name]
+        return out
+
+    inv_f = _matches_context(_filter_df_by_ym(raw_data.get("invoices"), ("تاريخ إصدار المستخلص",), s_ym, e_ym))
+    chk_f = _matches_context(_filter_df_by_ym(raw_data.get("checks"), ("تاريخ استلام شيك", "تاريخ الشيك"), s_ym, e_ym))
+    cert_f = _matches_context(_filter_df_by_ym(raw_data.get("certificates"), ("تاريخ الإصدار",), s_ym, e_ym))
+    sup_f = _matches_context(_filter_df_by_ym(raw_data.get("supplier_costs"), ("من تاريخ", "الي تاريخ"), s_ym, e_ym))
+
+    ym_keys: set[tuple[int, int]] = set()
+    for frame in (inv_f, chk_f, cert_f, sup_f):
+        if not frame.empty:
+            for y, m in zip(frame["_year"].tolist(), frame["_month"].tolist()):
+                ym_keys.add((int(y), int(m)))
+
+    if not ym_keys:
+        return pd.DataFrame(columns=MONTHLY_SUMMARY_COLUMNS)
+
+    rows: list[dict[str, Any]] = []
+    for y, m in sorted(ym_keys):
+        inv_m = inv_f[(inv_f["_year"] == y) & (inv_f["_month"] == m)] if not inv_f.empty else pd.DataFrame()
+        chk_m = chk_f[(chk_f["_year"] == y) & (chk_f["_month"] == m)] if not chk_f.empty else pd.DataFrame()
+        cert_m = cert_f[(cert_f["_year"] == y) & (cert_f["_month"] == m)] if not cert_f.empty else pd.DataFrame()
+        sup_m = sup_f[(sup_f["_year"] == y) & (sup_f["_month"] == m)] if not sup_f.empty else pd.DataFrame()
+
+        # Replicate per-contract SQL COALESCE logic summed across month's invoices
+        exec_val = 0.0
+        adv_ded = 0.0
+        inv_delta = 0.0
+        inv_delta_ins_c2 = 0.0
+        has_c2_tx = False
+        if not inv_m.empty:
+            if "contractid" in inv_m.columns and inv_m["contractid"].notna().any():
+                for _, grp in inv_m.groupby("contractid", dropna=False):
+                    exec_val += _compute_inv_exec_total(grp)
+            else:
+                exec_val += _compute_inv_exec_total(inv_m)
+            d1 = _safe_sum(inv_m["خصم دفعة مقدمة"]) if "خصم دفعة مقدمة" in inv_m.columns else None
+            d2 = _safe_sum(inv_m["خصم دفعة مقدمة 2"]) if "خصم دفعة مقدمة 2" in inv_m.columns else None
+            adv_ded = float((d1 or 0.0) + (d2 or 0.0))
+            inv_delta = float((_safe_sum(inv_m["صافي المستحق بعد الخصومات"]) if "صافي المستحق بعد الخصومات" in inv_m.columns else None) or 0.0)
+            inv_c2 = inv_m[pd.to_numeric(inv_m["_cid"], errors="coerce") == 2]
+            if not inv_c2.empty:
+                has_c2_tx = True
+                inv_delta_ins_c2 = float((_safe_sum(inv_c2["تامينات اجتماعية"]) if "تامينات اجتماعية" in inv_c2.columns else None) or 0.0)
+
+        adv_val = 0.0
+        coll_val = 0.0
+        chk_delta = 0.0
+        chk_delta_ins_c2 = 0.0
+        has_non_adv_chk = False
+        if not chk_m.empty:
+            purposes = chk_m["الغرض من إصدار الشيك"].map(_normalize_ar) if "الغرض من إصدار الشيك" in chk_m.columns else pd.Series("", index=chk_m.index)
+            is_adv = purposes == "دفعه مقدمه"
+            is_pay = purposes == "سداد مستخلص"
+            is_ins = purposes == "رد تامينات اجتماعيه"
+            vals = pd.to_numeric(chk_m["قيمة الشيك"].map(parse_numeric_scalar), errors="coerce") if "قيمة الشيك" in chk_m.columns else pd.Series(dtype="float64")
+            adv_val = float(vals[is_adv].sum()) if is_adv.any() else 0.0
+            coll_val = float(vals.sum()) if vals.notna().any() else 0.0
+            chk_delta = -float(vals[is_pay].sum()) if is_pay.any() else 0.0
+            has_non_adv_chk = bool((~is_adv).any())
+            c2_mask = (pd.to_numeric(chk_m["_cid"], errors="coerce") == 2) & is_ins
+            if c2_mask.any():
+                has_c2_tx = True
+                chk_delta_ins_c2 = -float(vals[c2_mask].sum())
+
+        has_bal = (not inv_m.empty) or has_non_adv_chk
+        due_val = float(inv_delta + chk_delta) if has_bal else None
+        si_due = _null_if_zero(inv_delta_ins_c2 + chk_delta_ins_c2) if has_c2_tx else None
+        adv_rem = _null_if_zero(adv_val - adv_ded)
+
+        si_exp = _null_if_zero(_safe_sum(cert_m["قيمة التأمين"]) if (not cert_m.empty and "قيمة التأمين" in cert_m.columns) else None)
+
+        mat_sum = 0.0
+        sub_sum = 0.0
+        if not sup_m.empty and "القيمة خلال الفترة" in sup_m.columns:
+            for _, srow in sup_m.iterrows():
+                amt = _safe_float(srow.get("القيمة خلال الفترة"))
+                if amt is None:
+                    continue
+                sid = srow.get("supplierid")
+                is_sub = _normalize_ar(srow.get("المواد الخام")) == "مقاول باطن" if "المواد الخام" in sup_m.columns and pd.notna(srow.get("المواد الخام")) else sup_is_sub.get(sid, False)
+                if is_sub:
+                    sub_sum += float(amt)
+                else:
+                    mat_sum += float(amt)
+
+        rows.append(
+            {
+                "السنة": int(y),
+                "الشهر": f"{m:02d} - {ARABIC_MONTHS.get(m, str(m))}",
+                "حجم الاعمال المنفذة": float(exec_val),
+                "الدفعه المقدمه": _null_if_zero(adv_val),
+                "التحصيلات": _null_if_zero(coll_val),
+                "المستحق صرفه": due_val,
+                "المستحق صرفه من تامينات اجتماعيه": si_due,
+                "المتبقي من دفعات المقدمه": adv_rem,
+                "مصروفات تامينات اجتماعية": si_exp,
+                "مواد اوليه": _null_if_zero(mat_sum),
+                "مقاولين باطن": _null_if_zero(sub_sum),
+            }
+        )
+
+    out = pd.DataFrame(rows, columns=MONTHLY_SUMMARY_COLUMNS)
+    out["السنة"] = pd.to_numeric(out["السنة"], errors="coerce").astype("Int64")
+    for col in MONTHLY_SUMMARY_COLUMNS[2:]:
+        out[col] = pd.to_numeric(out[col], errors="coerce").astype("float64")
+    return out
 
 
 def compute_executive_kpis(
@@ -657,6 +1264,7 @@ def _write_exec_excel_sheet(
     money_fmt = wb.add_format({"num_format": EXCEL_MONEY_FORMAT, "align": "center"})
     pct_fmt = wb.add_format({"num_format": "0.00", "align": "center"})
     int_fmt = wb.add_format({"num_format": "#,##0", "align": "center"})
+    year_fmt = wb.add_format({"num_format": "0", "align": "center"})
     text_fmt = wb.add_format({"align": "right"})
     total_lbl_fmt = wb.add_format({"bold": True, "bg_color": "#D9E1F2", "border": 1, "align": "right"})
     total_money_fmt = wb.add_format(
@@ -683,8 +1291,9 @@ def _write_exec_excel_sheet(
 
     for ci, col in enumerate(export_df.columns):
         col_str = str(col)
+        is_year = col_str == "السنة"
         is_pct = is_percentage_column(col_str)
-        is_money = is_money_column(col_str) and not is_pct
+        is_money = is_money_column(col_str) and not is_pct and not is_year
         is_cnt = col_str in count_cols
         max_len = len(col_str)
 
@@ -695,8 +1304,13 @@ def _write_exec_excel_sheet(
                     ri,
                     ci,
                     None,
-                    money_fmt if is_money else (pct_fmt if is_pct else text_fmt),
+                    money_fmt if is_money else (pct_fmt if is_pct else (year_fmt if is_year else text_fmt)),
                 )
+            elif is_year:
+                num = parse_numeric_scalar(val)
+                if num is not None:
+                    ws.write_number(ri, ci, int(round(num)), year_fmt)
+                    max_len = max(max_len, 4)
             elif is_pct:
                 num = parse_numeric_scalar(val)
                 if num is not None:
@@ -738,7 +1352,7 @@ def _write_exec_excel_sheet(
             else:
                 ws.write(total_row_idx, ci, "", total_lbl_fmt)
 
-        col_fmt = money_fmt if is_money else (pct_fmt if is_pct else None)
+        col_fmt = money_fmt if is_money else (pct_fmt if is_pct else (year_fmt if is_year else None))
         ws.set_column(ci, ci, min(max(max_len + 4, 15), 42), col_fmt)
 
     ws.freeze_panes(start_row + 1, 0)
@@ -749,41 +1363,51 @@ def build_executive_summary_excel_bytes(
     companies_df: pd.DataFrame,
     factories_df: pd.DataFrame,
     supplier_breakdown_df: Optional[pd.DataFrame] = None,
+    monthly_df: Optional[pd.DataFrame] = None,
+    period_label: Optional[str] = None,
 ) -> bytes:
-    """Build multi-sheet RTL Excel workbook for Projects, Companies, Factories, and Supplier breakdowns."""
+    """Build multi-sheet RTL Excel workbook for Projects, Companies, Factories, Monthly, and Supplier breakdowns."""
     has_any = any(
         frame is not None and not frame.empty
-        for frame in (projects_df, companies_df, factories_df, supplier_breakdown_df)
+        for frame in (projects_df, companies_df, factories_df, monthly_df, supplier_breakdown_df)
     )
     if not has_any:
         return b""
 
+    suffix = f" — {period_label}" if period_label else ""
     buffer = BytesIO()
     with pd.ExcelWriter(buffer, engine="xlsxwriter") as writer:
         _write_exec_excel_sheet(
             writer,
             projects_df,
             "ملخص المشاريع",
-            "الملخص التنفيذي — ملخص المشاريع (v_contract_summary)",
+            f"الملخص التنفيذي — ملخص المشاريع{suffix}",
         )
         _write_exec_excel_sheet(
             writer,
             companies_df,
             "ملخص الشركات",
-            "الملخص التنفيذي — ملخص الشركات المجمع",
+            f"الملخص التنفيذي — ملخص الشركات المجمع{suffix}",
         )
         _write_exec_excel_sheet(
             writer,
             factories_df,
             "ملخص المصانع",
-            "الملخص التنفيذي — ملخص المصانع المجمع",
+            f"الملخص التنفيذي — ملخص المصانع المجمع{suffix}",
         )
+        if monthly_df is not None and not monthly_df.empty:
+            _write_exec_excel_sheet(
+                writer,
+                monthly_df,
+                "الملخص الشهري",
+                f"الملخص التنفيذي — التفصيل الشهري (شهور وسنين){suffix}",
+            )
         if supplier_breakdown_df is not None and not supplier_breakdown_df.empty:
             _write_exec_excel_sheet(
                 writer,
                 supplier_breakdown_df,
                 "موردين المصانع",
-                "تفاصيل تكاليف الموردين والمواد الخام حسب المصنع",
+                f"تفاصيل تكاليف الموردين والمواد الخام حسب المصنع{suffix}",
             )
     return buffer.getvalue()
 
@@ -911,6 +1535,20 @@ def _inject_executive_css() -> None:
                 border-top: 1px solid rgba(59, 130, 246, 0.18);
                 padding-top: 7px;
             }
+            .ex-period-badge {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                background: rgba(37, 99, 235, 0.16);
+                border: 1px solid rgba(56, 189, 248, 0.4);
+                color: #bae6fd;
+                border-radius: 10px;
+                padding: 6px 12px;
+                font-size: 13px;
+                font-weight: 700;
+                margin: 4px 0 10px 0;
+                direction: rtl;
+            }
             @media (max-width: 640px) {
                 .ex-kpi-grid {
                     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -997,7 +1635,13 @@ def _render_company_spotlights(companies_df: pd.DataFrame) -> None:
 
     def _build_cards(subset: pd.DataFrame) -> str:
         out: list[str] = []
+        has_2026 = "حجم الاعمال المنفذة 2026" in subset.columns
         for _, r in subset.iterrows():
+            mid_meta = (
+                f'<span>أعمال 2026: {html.escape(_fmt_num(r.get("حجم الاعمال المنفذة 2026")))}</span>'
+                if has_2026
+                else f'<span>مصروفات التأمينات: {html.escape(_fmt_num(r.get("مصروفات تامينات اجتماعية")))}</span>'
+            )
             out.append(
                 f'<div class="ex-spot-card">'
                 f'<div class="ex-spot-top">'
@@ -1013,7 +1657,7 @@ def _render_company_spotlights(companies_df: pd.DataFrame) -> None:
                 f"</div>"
                 f'<div class="ex-meta">'
                 f'<span>المستحق صرفه: {html.escape(_fmt_num(r.get("المستحق صرفه")))}</span>'
-                f'<span>أعمال 2026: {html.escape(_fmt_num(r.get("حجم الاعمال المنفذة 2026")))}</span>'
+                f'{mid_meta}'
                 f'<span>المتبقي من الدفعات: {html.escape(_fmt_num(r.get("المتبقي من دفعات المقدمه")))}</span>'
                 f"</div>"
                 f"</div>"
@@ -1031,11 +1675,21 @@ def _render_factory_snapshots(factories_df: pd.DataFrame) -> None:
         return
     st.markdown('<h3 class="hsec">🏭 لقطة عمليات المصانع</h3>', unsafe_allow_html=True)
     cards: list[str] = []
+    has_2026 = "حجم الاعمال المنفذة 2026" in factories_df.columns
     for _, r in factories_df.iterrows():
         mat = parse_numeric_scalar(r.get("مواد اوليه")) or 0.0
         sub = parse_numeric_scalar(r.get("مقاولين باطن")) or 0.0
         cost_total = mat + sub
         mat_share = (mat / cost_total * 100.0) if cost_total > 0 else 50.0
+        meta_pair = (
+            f'<span>أعمال 2026: {html.escape(_fmt_num(r.get("حجم الاعمال المنفذة 2026")))}</span>'
+            f'<span>فعلي 2026: {html.escape(_fmt_num(r.get("حجم الاعمال المنفذة الفعليه 2026")))}</span>'
+            if has_2026
+            else (
+                f'<span>المستحق صرفه: {html.escape(_fmt_num(r.get("المستحق صرفه")))}</span>'
+                f'<span>مصروفات التأمينات: {html.escape(_fmt_num(r.get("مصروفات تامينات اجتماعية")))}</span>'
+            )
+        )
         cards.append(
             f'<div class="ex-fac-card">'
             f'<div class="ex-spot-top">'
@@ -1054,8 +1708,7 @@ def _render_factory_snapshots(factories_df: pd.DataFrame) -> None:
             f'<div class="ex-box-val">{html.escape(_fmt_num(r.get("مقاولين باطن")))}</div></div>'
             f"</div>"
             f'<div class="ex-meta">'
-            f'<span>أعمال 2026: {html.escape(_fmt_num(r.get("حجم الاعمال المنفذة 2026")))}</span>'
-            f'<span>فعلي 2026: {html.escape(_fmt_num(r.get("حجم الاعمال المنفذة الفعليه 2026")))}</span>'
+            f'{meta_pair}'
             f'<span>أعلى موردين: {html.escape(str(r.get("أكبر بند موردين") or "—"))}</span>'
             f"</div>"
             f"</div>"
@@ -1066,13 +1719,15 @@ def _render_factory_snapshots(factories_df: pd.DataFrame) -> None:
 def _column_config_for_summary(df: pd.DataFrame) -> dict[str, Any]:
     cfg: dict[str, Any] = {}
     for col in df.columns:
-        if is_percentage_column(col) and pd.api.types.is_numeric_dtype(df[col]):
+        if col == "السنة":
+            cfg[col] = st.column_config.NumberColumn(label="السنة", format="%d")
+        elif is_percentage_column(col) and pd.api.types.is_numeric_dtype(df[col]):
             cfg[col] = st.column_config.NumberColumn(label=col, format="%.2f%%", step=0.01)
     return cfg
 
 
 def render_executive_summary_report(conn: Optional[Client]) -> None:
-    """Render the multi-level Executive Summary Report (Projects / Companies / Factories)."""
+    """Render the multi-level Executive Summary Report (Projects / Companies / Factories / Monthly) over Year-Month periods."""
     _inject_executive_css()
 
     if conn is None:
@@ -1085,47 +1740,135 @@ def render_executive_summary_report(conn: Optional[Client]) -> None:
         st.error(f"تعذر تحميل بيانات الملخص التنفيذي: {exc}")
         return
 
-    base_projects = build_projects_summary_df(raw_data)
-    if base_projects.empty:
-        st.info("لا توجد بيانات متاحة في ملخص العقود.")
-        return
+    avail_years = get_available_years(raw_data)
+    default_year = avail_years[0]
+    month_options = list(range(1, 13))
+    month_fmt = lambda m: f"{int(m):02d} - {ARABIC_MONTHS[int(m)]}"
+
+    start_ym: Optional[tuple[int, int]] = None
+    end_ym: Optional[tuple[int, int]] = None
+    only_2026 = False
+    only_active_period = True
+    swapped_notice = False
 
     with st.container(border=True):
-        c1, c2, c3, c4 = st.columns([0.9, 1.2, 1.2, 1.0], gap="small")
-        with c1:
-            factories = sorted(base_projects["اسم المصنع"].dropna().astype(str).unique().tolist())
-            factory_choice = st.selectbox("المصنع", options=["الكل", *factories], key="ex_factory_filter")
-        with c2:
-            comp_pool = base_projects[base_projects["اسم المصنع"] == factory_choice] if factory_choice != "الكل" else base_projects
-            companies = sorted(comp_pool["اسم الشركة"].dropna().astype(str).unique().tolist())
-            company_choice = st.selectbox("الشركة", options=["الكل", *companies], key="ex_company_filter")
-        with c3:
-            proj_pool = comp_pool[comp_pool["اسم الشركة"] == company_choice] if company_choice != "الكل" else comp_pool
-            projects = sorted(proj_pool["اسم المشروع"].dropna().astype(str).unique().tolist())
-            project_choice = st.selectbox("المشروع", options=["الكل", *projects], key="ex_project_filter")
-        with c4:
+        p_mode = st.selectbox(
+            "نطاق الفترة الزمنية",
+            options=["فترة زمنية (شهور وسنين)", "سنة كاملة", "كل الفترات"],
+            key="ex_period_mode",
+        )
+        if p_mode == "فترة زمنية (شهور وسنين)":
+            m1, m2, m3, m4 = st.columns(4, gap="small")
+            with m1:
+                from_year = st.selectbox("من سنة", options=avail_years, index=0, key="ex_from_year")
+            with m2:
+                from_month = st.selectbox(
+                    "من شهر",
+                    options=month_options,
+                    index=0,
+                    format_func=month_fmt,
+                    key="ex_from_month",
+                )
+            with m3:
+                to_year = st.selectbox("إلى سنة", options=avail_years, index=0, key="ex_to_year")
+            with m4:
+                to_month = st.selectbox(
+                    "إلى شهر",
+                    options=month_options,
+                    index=11,
+                    format_func=month_fmt,
+                    key="ex_to_month",
+                )
+            raw_start = (int(from_year), int(from_month))
+            raw_end = (int(to_year), int(to_month))
+            if raw_start > raw_end:
+                swapped_notice = True
+            start_ym, end_ym = _normalize_ym_range(raw_start, raw_end)
+            only_active_period = st.checkbox(
+                "إظهار المشاريع ذات النشاط خلال الفترة فقط",
+                value=True,
+                key="ex_only_active_period",
+            )
+            if swapped_notice:
+                st.caption("ℹ️ تم تبديل بداية ونهاية الفترة تلقائياً لتكون من الأقدم إلى الأحدث.")
+        elif p_mode == "سنة كاملة":
+            y_col, chk_col = st.columns([1.2, 2.0], gap="small")
+            with y_col:
+                sel_year = st.selectbox("السنة", options=avail_years, index=0, key="ex_single_year")
+            with chk_col:
+                only_active_period = st.checkbox(
+                    "إظهار المشاريع ذات النشاط خلال السنة فقط",
+                    value=True,
+                    key="ex_only_active_year",
+                )
+            start_ym = (int(sel_year), 1)
+            end_ym = (int(sel_year), 12)
+        else:
             focus_choice = st.selectbox(
                 "تركيز العرض",
                 options=["الكل", "نشاط 2026 فقط"],
                 key="ex_focus_filter",
             )
+            only_2026 = focus_choice == "نشاط 2026 فقط"
 
-    only_2026 = focus_choice == "نشاط 2026 فقط"
+        # Cascading context options always derived from contracts + companies so dropdowns stay populated
+        _, contract_id_map, _ = _build_context_lookups(
+            raw_data.get("companies", pd.DataFrame()),
+            raw_data.get("contracts", pd.DataFrame()),
+        )
+        ctx_rows = list(contract_id_map.values())
+        if not ctx_rows:
+            base_ctx = build_projects_summary_df(raw_data)
+            ctx_df = base_ctx[["اسم المصنع", "اسم الشركة", "اسم المشروع"]] if not base_ctx.empty else pd.DataFrame(columns=["اسم المصنع", "اسم الشركة", "اسم المشروع"])
+        else:
+            ctx_df = pd.DataFrame(ctx_rows)[["اسم المصنع", "اسم الشركة", "اسم المشروع"]].drop_duplicates()
+
+        c1, c2, c3 = st.columns(3, gap="small")
+        with c1:
+            factories = sorted(ctx_df["اسم المصنع"].dropna().astype(str).unique().tolist()) if not ctx_df.empty else []
+            factory_choice = st.selectbox("المصنع", options=["الكل", *factories], key="ex_factory_filter")
+        with c2:
+            comp_pool = ctx_df[ctx_df["اسم المصنع"] == factory_choice] if factory_choice != "الكل" else ctx_df
+            companies = sorted(comp_pool["اسم الشركة"].dropna().astype(str).unique().tolist()) if not comp_pool.empty else []
+            company_choice = st.selectbox("الشركة", options=["الكل", *companies], key="ex_company_filter")
+        with c3:
+            proj_pool = comp_pool[comp_pool["اسم الشركة"] == company_choice] if company_choice != "الكل" else comp_pool
+            projects = sorted(proj_pool["اسم المشروع"].dropna().astype(str).unique().tolist()) if not proj_pool.empty else []
+            project_choice = st.selectbox("المشروع", options=["الكل", *projects], key="ex_project_filter")
+
+    period_label = format_period_label(start_ym, end_ym)
+    f_arg = None if factory_choice == "الكل" else factory_choice
+    c_arg = None if company_choice == "الكل" else company_choice
+    p_arg = None if project_choice == "الكل" else project_choice
+
     projects_df = build_projects_summary_df(
         raw_data,
-        factory_name=None if factory_choice == "الكل" else factory_choice,
-        company_name=None if company_choice == "الكل" else company_choice,
-        project_name=None if project_choice == "الكل" else project_choice,
+        factory_name=f_arg,
+        company_name=c_arg,
+        project_name=p_arg,
         only_2026_active=only_2026,
+        start_ym=start_ym,
+        end_ym=end_ym,
+        only_active_in_period=only_active_period,
     )
     supplier_breakdown_df = build_factory_supplier_breakdown_df(
         raw_data,
-        factory_name=None if factory_choice == "الكل" else factory_choice,
-        company_name=None if company_choice == "الكل" else company_choice,
+        factory_name=f_arg,
+        company_name=c_arg,
         only_2026_active=only_2026,
+        start_ym=start_ym,
+        end_ym=end_ym,
     )
     companies_df = build_companies_summary_df(projects_df)
     factories_df = build_factories_summary_df(projects_df, supplier_breakdown_df=supplier_breakdown_df)
+    monthly_df = build_monthly_summary_df(
+        raw_data,
+        factory_name=f_arg,
+        company_name=c_arg,
+        project_name=p_arg,
+        start_ym=start_ym,
+        end_ym=end_ym,
+    )
     kpis = compute_executive_kpis(projects_df, companies_df, factories_df)
 
     excel_bytes = build_executive_summary_excel_bytes(
@@ -1133,33 +1876,46 @@ def render_executive_summary_report(conn: Optional[Client]) -> None:
         companies_df,
         factories_df,
         supplier_breakdown_df=supplier_breakdown_df,
+        monthly_df=monthly_df,
+        period_label=period_label,
     )
+    dl_file_name = (
+        f"الملخص_التنفيذي_{start_ym[0]:04d}-{start_ym[1]:02d}_الى_{end_ym[0]:04d}-{end_ym[1]:02d}.xlsx"
+        if start_ym is not None and end_ym is not None
+        else EXECUTIVE_EXCEL_FILE_NAME
+    )
+
     h1, h2 = st.columns([2.2, 1.1], gap="small")
     with h1:
         st.markdown("<h2 style='text-align:right; margin:0;'>📈 الملخص التنفيذي الشامل</h2>", unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="ex-period-badge">📅 الفترة المختارة: {html.escape(period_label)}</div>',
+            unsafe_allow_html=True,
+        )
     with h2:
         if excel_bytes:
             st.download_button(
                 label="📥 تنزيل Excel (الملخص التنفيذي)",
                 data=excel_bytes,
-                file_name=EXECUTIVE_EXCEL_FILE_NAME,
+                file_name=dl_file_name,
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 key="executive_summary_excel_dl",
                 use_container_width=True,
             )
 
-    if projects_df.empty:
-        st.info("لا توجد مشاريع مطابقة للتصفية المحددة.")
+    if projects_df.empty and monthly_df.empty:
+        st.info("لا توجد بيانات مطابقة للفترة والتصفية المحددة.")
         return
 
     _render_kpi_cards(kpis)
 
     level = _segmented_level(
-        ["projects", "companies", "factories"],
+        ["projects", "companies", "factories", "monthly"],
         {
             "projects": "🏗️ ملخص المشاريع",
             "companies": "🏢 ملخص الشركات",
             "factories": "🏭 ملخص المصانع",
+            "monthly": "📆 الملخص الشهري",
         },
         key="ex_level_view",
     )
@@ -1181,7 +1937,7 @@ def render_executive_summary_report(conn: Optional[Client]) -> None:
             column_config=_column_config_for_summary(companies_df),
             hide_index=True,
         )
-    else:
+    elif level == "factories":
         _render_factory_snapshots(factories_df)
         st.markdown('<h3 class="hsec">📊 جدول مقارنة المصانع</h3>', unsafe_allow_html=True)
         render_selectable_dataframe(
@@ -1195,5 +1951,16 @@ def render_executive_summary_report(conn: Optional[Client]) -> None:
             render_selectable_dataframe(
                 supplier_breakdown_df,
                 key="ex_factory_suppliers_tbl",
+                hide_index=True,
+            )
+    else:
+        st.markdown('<h3 class="hsec">📆 الملخص الشهري خلال الفترة المختارة (شهور وسنين)</h3>', unsafe_allow_html=True)
+        if monthly_df.empty:
+            st.info("لا توجد حركات مسجلة في الشهور المحددة.")
+        else:
+            render_selectable_dataframe(
+                monthly_df,
+                key="ex_monthly_summary_tbl",
+                column_config=_column_config_for_summary(monthly_df),
                 hide_index=True,
             )

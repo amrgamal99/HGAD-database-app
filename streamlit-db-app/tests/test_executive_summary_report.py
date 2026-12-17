@@ -22,8 +22,10 @@ from reports.executive_summary import (
     build_executive_summary_excel_bytes,
     build_factories_summary_df,
     build_factory_supplier_breakdown_df,
+    build_monthly_summary_df,
     build_projects_summary_df,
     compute_executive_kpis,
+    format_period_label,
 )
 from utils.money_format import EXCEL_MONEY_FORMAT
 
@@ -194,26 +196,101 @@ def _sample_executive_bundle() -> dict[str, pd.DataFrame]:
             [
                 {"supplierid": 1, "اسم المورد": "مورد ألومنيوم", "المواد الخام": "قطاعات ألومنيوم"},
                 {"supplierid": 2, "اسم المورد": "مورد زجاج", "المواد الخام": "زجاج سيكوريت"},
+                {"supplierid": 3, "اسم المورد": "شركة مقاولات", "المواد الخام": "مقاول باطن"},
             ]
         ),
         "supplier_costs": pd.DataFrame(
             [
                 {"companyid": 2, "contractid": 201, "supplierid": 1, "من تاريخ": "2026-02-01", "الي تاريخ": "2026-02-28", "القيمة خلال الفترة": 120000.0},
+                {"companyid": 2, "contractid": 201, "supplierid": 3, "من تاريخ": "2026-03-01", "الي تاريخ": "2026-03-31", "القيمة خلال الفترة": 70000.0},
                 {"companyid": 2, "contractid": 202, "supplierid": 2, "من تاريخ": "2025-11-01", "الي تاريخ": "2025-11-30", "القيمة خلال الفترة": 80000.0},
                 {"companyid": 9, "contractid": 901, "supplierid": 1, "من تاريخ": "2025-05-01", "الي تاريخ": "2025-05-31", "القيمة خلال الفترة": 30000.0},
             ]
         ),
         "invoices": pd.DataFrame(
-            [{"contractid": 201, "تاريخ إصدار المستخلص": "2026-03-01", "رابط نسخة المستخلص": "https://drive.google.com/file/d/inv201/view"}]
+            [
+                {
+                    "contractid": 201,
+                    "تاريخ إصدار المستخلص": "2026-02-15",
+                    "إجمالي المستخلص شامل الضريبة": 300000.0,
+                    "قيمة المستخلص قبل الخصومات": 260000.0,
+                    "خصم دفعة مقدمة": 30000.0,
+                    "خصم دفعة مقدمة 2": 10000.0,
+                    "تامينات اجتماعية": 15000.0,
+                    "صافي المستحق بعد الخصومات": 200000.0,
+                },
+                {
+                    "contractid": 201,
+                    "تاريخ إصدار المستخلص": "2026-05-10",
+                    "إجمالي المستخلص شامل الضريبة": 999000.0,
+                    "قيمة المستخلص قبل الخصومات": 900000.0,
+                    "خصم دفعة مقدمة": 0.0,
+                    "خصم دفعة مقدمة 2": 0.0,
+                    "تامينات اجتماعية": 5000.0,
+                    "صافي المستحق بعد الخصومات": 500000.0,
+                },
+                {
+                    "contractid": 501,
+                    "تاريخ إصدار المستخلص": "2026-03-20",
+                    "إجمالي المستخلص شامل الضريبة": 400000.0,
+                    "قيمة المستخلص قبل الخصومات": 350000.0,
+                    "خصم دفعة مقدمة": 0.0,
+                    "خصم دفعة مقدمة 2": 0.0,
+                    "تامينات اجتماعية": 12000.0,
+                    "صافي المستحق بعد الخصومات": 300000.0,
+                },
+                {
+                    "contractid": 901,
+                    "تاريخ إصدار المستخلص": "2025-05-15",
+                    "إجمالي المستخلص شامل الضريبة": 250000.0,
+                    "صافي المستحق بعد الخصومات": 50000.0,
+                },
+            ]
         ),
         "checks": pd.DataFrame(
-            [{"contractid": 201, "تاريخ الشيك": "2026-03-15", "رابط نسخة الشيك": "https://drive.google.com/file/d/chk201/view"}]
+            [
+                {
+                    "companyid": 2,
+                    "contractid": 201,
+                    "تاريخ الشيك": "2026-01-10",
+                    "تاريخ استلام شيك": "2026-01-12",
+                    "قيمة الشيك": 100000.0,
+                    "الغرض من إصدار الشيك": "دفعة مقدمة",
+                },
+                {
+                    "companyid": 2,
+                    "contractid": 201,
+                    "تاريخ الشيك": "2026-03-01",
+                    "تاريخ استلام شيك": "2026-03-05",
+                    "قيمة الشيك": 50000.0,
+                    "الغرض من إصدار الشيك": "سداد مستخلص",
+                },
+                {
+                    "companyid": 2,
+                    "contractid": 201,
+                    "تاريخ الشيك": "2026-03-10",
+                    "تاريخ استلام شيك": "2026-03-15",
+                    "قيمة الشيك": 5000.0,
+                    "الغرض من إصدار الشيك": "رد تامينات اجتماعيه",
+                },
+                {
+                    "companyid": 5,
+                    "contractid": 501,
+                    "تاريخ الشيك": "2026-03-18",
+                    "تاريخ استلام شيك": None,
+                    "قيمة الشيك": 100000.0,
+                    "الغرض من إصدار الشيك": "سداد مستخلص",
+                },
+            ]
         ),
         "guarantees": pd.DataFrame(
             [{"contractid": 201, "تاريخ إصدار الضمان": "2025-04-01", "رابط نسخة الضمان": "https://drive.google.com/file/d/gr201/view"}]
         ),
         "certificates": pd.DataFrame(
-            [{"contractid": 201, "تاريخ الإصدار": "2025-05-01", "رابط شهادة تامينات": "https://drive.google.com/file/d/si201/view"}]
+            [
+                {"companyid": 2, "contractid": 201, "تاريخ الإصدار": "2026-02-20", "قيمة التأمين": 18000.0},
+                {"companyid": 2, "contractid": 201, "تاريخ الإصدار": "2025-05-01", "قيمة التأمين": 9999.0},
+            ]
         ),
     }
 
@@ -281,6 +358,30 @@ def _executive_summary_apptest_harness() -> None:
                             "مقاولين باطن": None,
                         },
                     ]
+                )
+            if name == "invoice":
+                return FakeQuery(
+                    [
+                        {"companyid": 2, "contractid": 201, "تاريخ إصدار المستخلص": "2026-02-15", "إجمالي المستخلص شامل الضريبة": 300000.0, "تامينات اجتماعية": 15000.0, "صافي المستحق بعد الخصومات": 200000.0},
+                        {"companyid": 9, "contractid": 901, "تاريخ إصدار المستخلص": "2026-03-10", "إجمالي المستخلص شامل الضريبة": 250000.0, "صافي المستحق بعد الخصومات": 180000.0},
+                    ]
+                )
+            if name == "checks":
+                return FakeQuery(
+                    [
+                        {"companyid": 2, "contractid": 201, "تاريخ الشيك": "2026-01-10", "تاريخ استلام شيك": "2026-01-12", "قيمة الشيك": 100000.0, "الغرض من إصدار الشيك": "دفعة مقدمة"},
+                        {"companyid": 2, "contractid": 201, "تاريخ الشيك": "2026-03-01", "تاريخ استلام شيك": "2026-03-05", "قيمة الشيك": 50000.0, "الغرض من إصدار الشيك": "سداد مستخلص"},
+                    ]
+                )
+            if name == "social_insurance_certificate":
+                return FakeQuery(
+                    [{"certificateid": 1, "companyid": 2, "contractid": 201, "تاريخ الإصدار": "2026-02-20", "قيمة التأمين": 18000.0}]
+                )
+            if name == "supplier":
+                return FakeQuery([{"supplierid": 1, "اسم المورد": "مورد ألومنيوم", "المواد الخام": "قطاعات ألومنيوم"}])
+            if name == "supplier_monthly_cost":
+                return FakeQuery(
+                    [{"companyid": 2, "contractid": 201, "supplierid": 1, "من تاريخ": "2026-02-01", "الي تاريخ": "2026-02-28", "القيمة خلال الفترة": 120000.0}]
                 )
             return FakeQuery([])
 
@@ -378,11 +479,96 @@ class TestExecutiveSummaryReport(unittest.TestCase):
         self.assertAlmostEqual(float(ws_fac.cell(8, f_hdr["قيمة التعاقد"]).value), 6500000.0)
         self.assertIsNone(ws_fac.cell(8, f_hdr["نسبة الاعمال المنفذة 2026"]).value)
 
+    def test_period_year_month_projects_companies_factories_and_monthly_rollup(self) -> None:
+        raw = _sample_executive_bundle()
+        s_ym, e_ym = (2026, 1), (2026, 3)
+
+        p_df = build_projects_summary_df(raw, start_ym=s_ym, end_ym=e_ym, only_active_in_period=True)
+        # Only CR 14 to 19 and البرج الأيقوني are active inside Jan-Mar 2026; فيلات بلوم / مشروع مستقل had no Q1 2026 tx
+        self.assertEqual(set(p_df["اسم المشروع"]), {"CR 14 to 19", "البرج الأيقوني"})
+        self.assertFalse(any("رابط" in str(c) for c in p_df.columns))
+        for forbidden in FORBIDDEN_COLUMNS:
+            self.assertNotIn(forbidden, p_df.columns)
+
+        cr = p_df[p_df["اسم المشروع"] == "CR 14 to 19"].iloc[0]
+        # تاريخ التعاقد formatted strictly YYYY-MM (no days!)
+        self.assertEqual(cr["تاريخ التعاقد"], "2025-02")
+        # May 2026 invoice (999k) is excluded; Feb 2026 invoice (300k) is included
+        self.assertAlmostEqual(float(cr["حجم الاعمال المنفذة"]), 300000.0)
+        self.assertAlmostEqual(float(cr["نسبة الاعمال المنفذة"]), 30.0)
+        self.assertAlmostEqual(float(cr["الدفعه المقدمه"]), 100000.0)
+        # Checks in Q1 2026: 100k + 50k + 5k = 155k
+        self.assertAlmostEqual(float(cr["التحصيلات"]), 155000.0)
+        # المستحق صرفه: 200k net due - 50k سداد مستخلص = 150k
+        self.assertAlmostEqual(float(cr["المستحق صرفه"]), 150000.0)
+        # المستحق صرفه من تامينات اجتماعيه (companyid=2): 15k invoice - 5k رد تامينات = 10k
+        self.assertAlmostEqual(float(cr["المستحق صرفه من تامينات اجتماعيه"]), 10000.0)
+        # المتبقي من دفعات المقدمه: 100k - (30k + 10k) = 60k
+        self.assertAlmostEqual(float(cr["المتبقي من دفعات المقدمه"]), 60000.0)
+        self.assertAlmostEqual(float(cr["مصروفات تامينات اجتماعية"]), 18000.0)
+        self.assertAlmostEqual(float(cr["مواد اوليه"]), 120000.0)
+        self.assertAlmostEqual(float(cr["مقاولين باطن"]), 70000.0)
+
+        # Non-companyid=2 keeps NULL المستحق صرفه من تامينات اجتماعيه
+        tower = p_df[p_df["اسم المشروع"] == "البرج الأيقوني"].iloc[0]
+        self.assertTrue(pd.isna(tower["المستحق صرفه من تامينات اجتماعيه"]))
+        self.assertAlmostEqual(float(tower["المستحق صرفه"]), 200000.0)
+
+        # Reversed range auto-swaps cleanly
+        p_swapped = build_projects_summary_df(raw, start_ym=e_ym, end_ym=s_ym, only_active_in_period=True)
+        self.assertEqual(len(p_swapped), len(p_df))
+
+        # Companies & Factories in period mode
+        c_df = build_companies_summary_df(p_df)
+        sup_df = build_factory_supplier_breakdown_df(raw, start_ym=s_ym, end_ym=e_ym)
+        f_df = build_factories_summary_df(p_df, supplier_breakdown_df=sup_df)
+        self.assertEqual(len(c_df), 2)
+        self.assertEqual(len(f_df), 2)
+        self.assertNotIn("قيمة 2026", sup_df.columns)
+
+        # Monthly rollup
+        m_df = build_monthly_summary_df(raw, start_ym=s_ym, end_ym=e_ym)
+        self.assertEqual(m_df["السنة"].tolist(), [2026, 2026, 2026])
+        self.assertEqual(m_df["الشهر"].tolist(), ["01 - يناير", "02 - فبراير", "03 - مارس"])
+        m_feb = m_df[m_df["الشهر"] == "02 - فبراير"].iloc[0]
+        self.assertAlmostEqual(float(m_feb["حجم الاعمال المنفذة"]), 300000.0)
+        self.assertAlmostEqual(float(m_feb["مصروفات تامينات اجتماعية"]), 18000.0)
+        self.assertAlmostEqual(float(m_feb["مواد اوليه"]), 120000.0)
+        m_mar = m_df[m_df["الشهر"] == "03 - مارس"].iloc[0]
+        self.assertAlmostEqual(float(m_mar["حجم الاعمال المنفذة"]), 400000.0)
+        self.assertAlmostEqual(float(m_mar["مقاولين باطن"]), 70000.0)
+        self.assertAlmostEqual(float(m_mar["المستحق صرفه من تامينات اجتماعيه"]), -5000.0)
+
+        # Period label has no day digits
+        p_lbl = format_period_label(s_ym, e_ym)
+        self.assertEqual(p_lbl, "يناير 2026 ← مارس 2026 (3 شهور)")
+
+        # Multi-sheet Excel includes الملخص الشهري with RTL and unsummed السنة
+        xlsx = build_executive_summary_excel_bytes(
+            p_df,
+            c_df,
+            f_df,
+            supplier_breakdown_df=sup_df,
+            monthly_df=m_df,
+            period_label=p_lbl,
+        )
+        wb = load_workbook(BytesIO(xlsx), data_only=False)
+        self.assertIn("الملخص الشهري", wb.sheetnames)
+        ws_mon = wb["الملخص الشهري"]
+        self.assertTrue(ws_mon.sheet_view.rightToLeft)
+        m_hdr = {ws_mon.cell(4, ci).value: ci for ci in range(1, ws_mon.max_column + 1)}
+        self.assertEqual(int(ws_mon.cell(5, m_hdr["السنة"]).value), 2026)
+        self.assertAlmostEqual(float(ws_mon.cell(8, m_hdr["حجم الاعمال المنفذة"]).value), 700000.0)
+        self.assertEqual(ws_mon.cell(8, m_hdr["حجم الاعمال المنفذة"]).number_format, EXCEL_MONEY_FORMAT)
+
     def test_render_executive_summary_levels_in_apptest(self) -> None:
         at = AppTest.from_function(_executive_summary_apptest_harness).run(timeout=25)
         self.assertFalse(at.exception, f"Executive summary initial AppTest raised: {at.exception}")
+        # Never renders day-based date_input widgets
+        self.assertEqual(len(at.date_input), 0)
         projects_md = " ".join(m.value for m in at.markdown)
         self.assertIn("الملخص التنفيذي الشامل", projects_md)
+        self.assertIn("الفترة المختارة:", projects_md)
         for text in FORBIDDEN_TEXTS:
             self.assertNotIn(text, projects_md)
 
@@ -413,6 +599,13 @@ class TestExecutiveSummaryReport(unittest.TestCase):
         self.assertIn(UNASSIGNED_FACTORY_LABEL, factories_md)
         for text in FORBIDDEN_TEXTS:
             self.assertNotIn(text, factories_md)
+
+        at = _select_level(at, "monthly")
+        self.assertFalse(at.exception, f"Monthly level AppTest raised: {at.exception}")
+        monthly_md = " ".join(m.value for m in at.markdown)
+        self.assertIn("الملخص الشهري خلال الفترة المختارة", monthly_md)
+        for text in FORBIDDEN_TEXTS:
+            self.assertNotIn(text, monthly_md)
 
 
 if __name__ == "__main__":
