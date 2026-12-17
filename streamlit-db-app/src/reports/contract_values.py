@@ -572,13 +572,19 @@ def _render_summary_cards(summary_df: pd.DataFrame) -> None:
         }
         .cv-icon { font-size: 22px; margin-inline-start: 8px; }
         .cv-label { font-size: 14px; color: #a5b4cf; margin-bottom: 8px; font-weight: 600; }
-        .cv-value-total { font-size: 36px; font-weight: 800; color: #f8fafc; letter-spacing: 0.3px; }
-        .cv-value-factory { font-size: 27px; font-weight: 800; color: #f8fafc; }
+        .cv-value-total { font-size: clamp(24px, 4.5vw, 36px); font-weight: 800; color: #f8fafc; letter-spacing: 0.3px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+        .cv-value-factory { font-size: clamp(20px, 3.5vw, 27px); font-weight: 800; color: #f8fafc; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
         .cv-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
             gap: 16px;
             margin-bottom: 22px;
+        }
+        @media (max-width: 640px) {
+            .cv-card {
+                padding: 14px 16px;
+                border-radius: 14px;
+            }
         }
         </style>
     """)

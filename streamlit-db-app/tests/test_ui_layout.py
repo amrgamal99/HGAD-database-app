@@ -86,6 +86,20 @@ class TestTopBarUILayout(unittest.TestCase):
             self.assertIn('primaryColor = "#2563eb"', cfg_text)
             self.assertIn('backgroundColor = "#0a0f1a"', cfg_text)
 
+    def test_responsive_mobile_tablet_and_laptop_css(self) -> None:
+        from components.selectable_dataframe import _build_css
+
+        app_src = (PROJECT_SRC / "app.py").read_text(encoding="utf-8")
+        self.assertIn("@media (max-width: 640px)", app_src)
+        self.assertIn("@media (max-width: 1024px)", app_src)
+        self.assertIn("font-size: 16px !important;", app_src)
+        self.assertIn("min-height: 44px !important;", app_src)
+        self.assertIn("desktop-spacer", app_src)
+
+        sel_css = _build_css()
+        self.assertIn("@media (max-width: 640px)", sel_css)
+        self.assertIn("repeat(2, minmax(0, 1fr))", sel_css)
+
     def test_hot_reload_signatures_and_guards(self) -> None:
         import inspect
         import components.filters as filters_mod

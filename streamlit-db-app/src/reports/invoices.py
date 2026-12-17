@@ -125,6 +125,7 @@ def _render_work_volume_cards(df: pd.DataFrame) -> None:
             border: 1px solid rgba(209, 229, 244, 0.22);
             border-radius: 14px;
             padding: 15px 18px;
+            margin-bottom: 10px;
             box-shadow: 0 8px 25px rgba(0, 0, 0, 0.25);
             text-align: right;
         }
@@ -136,8 +137,10 @@ def _render_work_volume_cards(df: pd.DataFrame) -> None:
         }
         .work-card-value {
             color: #ffcf7a;
-            font-size: 22px;
+            font-size: clamp(18px, 3vw, 22px);
             font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            overflow-wrap: anywhere;
         }
         </style>
         """,

@@ -446,6 +446,30 @@ def _build_css() -> str:
             direction: ltr;
             unicode-bidi: isolate;
             text-align: left;
+            overflow-wrap: anywhere;
+        }
+        @media (max-width: 640px) {
+            .sel-inline-bar {
+                padding: 10px;
+                border-radius: 12px;
+            }
+            .sel-inline-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 8px !important;
+            }
+            .sel-metric-card {
+                padding: 8px 10px !important;
+            }
+            .sel-metric-label {
+                font-size: 11px !important;
+            }
+            .sel-metric-value {
+                font-size: 15.5px !important;
+            }
+            .sel-inline-hint {
+                font-size: 12px !important;
+                padding: 8px 10px !important;
+            }
         }
         </style>
         """

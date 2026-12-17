@@ -257,6 +257,10 @@ html, body{
   background: var(--bg) !important;
 }
 
+[data-testid="stAppViewContainer"] {
+  overflow-x: clip !important;
+}
+
 [data-testid="stAppViewContainer"] .main .block-container {
   padding-top: 1rem !important;
   padding-bottom: 2rem !important;
@@ -281,7 +285,7 @@ html, body{
 .app-header-title {
   color: #e7eefc;
   font-weight: 900;
-  font-size: 24px;
+  font-size: clamp(17px, 2.2vw, 24px);
   margin: 0;
   line-height: 1.25;
 }
@@ -345,6 +349,13 @@ html, body{
 .context-chip-val {
   color: #ffffff;
   font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+[data-testid="stSegmentedControl"] [data-baseweb="button-group"],
+[data-testid="stSegmentedControl"] > div {
+  flex-wrap: wrap !important;
+  gap: 6px !important;
 }
 
 [data-testid="stSegmentedControl"] button,
@@ -355,6 +366,8 @@ html, body{
   min-height: 42px !important;
   border-radius: 10px !important;
   font-weight: 700 !important;
+  white-space: normal !important;
+  line-height: 1.25 !important;
   transition: all 150ms ease !important;
 }
 [data-testid="stSegmentedControl"] button:hover,
@@ -381,8 +394,9 @@ html, body{
   display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
   border: 1px dashed rgba(37,99,235,.45); border-radius:16px;
   padding: 14px 18px; margin:8px 0 14px; background:linear-gradient(180deg,#0b1220,#0e1424);
+  overflow-wrap: anywhere;
 }
-.fin-head .line{ font-size:19px; font-weight:800; color:var(--text); }
+.fin-head .line{ font-size: clamp(14.5px, 1.8vw, 19px); font-weight:800; color:var(--text); }
 .badge{ background:var(--accent-2); color:#fff; padding:6px 14px; border-radius:999px; font-weight:700; font-size:13px; }
 
 [data-testid="stTextInput"] input,
@@ -425,14 +439,14 @@ html, body{
 [data-testid="stDataFrame"] div[role="row"]{ font-size:14.5px; }
 [data-testid="stDataFrame"] div[role="row"]:nth-child(even){ background: rgba(255,255,255,.03); }
 
-.hsec{ color:#e7eefc; font-weight:900; margin:6px 0 10px; font-size: 21px; }
+.hsec{ color:#e7eefc; font-weight:900; margin:6px 0 10px; font-size: clamp(17px, 2vw, 21px); }
 
 .fin-panel{ display:grid; grid-template-columns: 1fr 1fr; gap:20px; margin-top:10px; }
 @media (max-width: 900px) {
   .fin-panel { grid-template-columns: 1fr; }
 }
 .fin-table{ width:100%; border-collapse:collapse; table-layout:fixed; border-radius:14px; overflow:hidden; }
-.fin-table th, .fin-table td{ border:1px solid var(--line); padding:12px; font-size:14.5px; white-space:normal; word-wrap:break-word; }
+.fin-table th, .fin-table td{ border:1px solid var(--line); padding:12px; font-size:14.5px; white-space:normal; word-wrap:break-word; overflow-wrap:anywhere; }
 .fin-table tr:hover td{ background:#111a2d; transition: background .2s ease; }
 .fin-table td.value{ background:#0f1a30; font-weight:800; text-align:center; width:34%; }
 .fin-table td.label{ background:#0d1628; font-weight:700; text-align:right; width:66%; }
@@ -440,6 +454,77 @@ html, body{
 .hsec, .fin-head, h1, h3 {
   text-align: right !important;
   direction: rtl !important;
+}
+
+@media (max-width: 1024px) and (min-width: 641px) {
+  [data-testid="stAppViewContainer"] .main .block-container {
+    padding-inline: 1.1rem !important;
+  }
+  [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+  }
+  [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    flex: 1 1 46% !important;
+    min-width: 210px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  [data-testid="stAppViewContainer"] .main .block-container {
+    padding: 0.6rem 0.65rem 1.8rem 0.65rem !important;
+  }
+  [data-testid="stVerticalBlockBorderWrapper"] {
+    padding: 10px 10px !important;
+    border-radius: 12px !important;
+  }
+  .app-header img {
+    width: 36px !important;
+    height: auto !important;
+  }
+  .app-header-sub {
+    display: block;
+    margin-inline-start: 0;
+    font-size: 12.5px;
+  }
+  [data-testid="stTextInput"] input,
+  [data-testid="stDateInput"] input,
+  [data-testid="stSelectbox"] input {
+    font-size: 16px !important;
+  }
+  [data-testid="stButton"] > button,
+  [data-testid="stDownloadButton"] > button,
+  [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+  [data-testid="stTextInput"] input,
+  [data-testid="stDateInput"] input,
+  [data-testid="stSegmentedControl"] button,
+  [data-baseweb="button-group"] button {
+    min-height: 44px !important;
+  }
+  [data-testid="stSegmentedControl"] button,
+  [data-baseweb="button-group"] button {
+    flex: 1 1 46% !important;
+    font-size: 13px !important;
+    padding: 6px 8px !important;
+  }
+  .context-breadcrumb {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .context-chip {
+    font-size: 12px;
+    padding: 2px 9px;
+  }
+  .fin-head {
+    padding: 10px 12px;
+  }
+  .fin-table th, .fin-table td {
+    padding: 8px 7px;
+    font-size: 13px;
+  }
+  .desktop-spacer {
+    display: none !important;
+  }
 }
 </style>
 """,
@@ -1463,7 +1548,7 @@ def main() -> None:
                         format="DD/MM/YYYY",
                     )
                 with fc3:
-                    st.markdown("<div style='height:26px'></div>", unsafe_allow_html=True)
+                    st.markdown('<div class="desktop-spacer" style="height:26px"></div>', unsafe_allow_html=True)
                     if st.button("🔍 عرض التقرير", key="financial_search_btn", type="primary", use_container_width=True):
                         st.session_state["contract_values_loaded"] = True
             elif report_key == "invoices" and show_financial_dates:
