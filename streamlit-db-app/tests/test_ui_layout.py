@@ -116,6 +116,7 @@ class TestTopBarUILayout(unittest.TestCase):
         self.assertIn("guarantee_letters", filters_mod.FINANCIAL_REPORT_KEYS)
         self.assertIn("guarantee_checks", filters_mod.FINANCIAL_REPORT_KEYS)
         self.assertIn("social_insurance", filters_mod.FINANCIAL_REPORT_KEYS)
+        self.assertIn("executive_summary", filters_mod.FINANCIAL_REPORT_KEYS)
         app_src = (PROJECT_SRC / "app.py").read_text(encoding="utf-8")
         self.assertIn("importlib.reload(_money_mod)", app_src)
         self.assertIn("importlib.reload(_conn_mod)", app_src)
@@ -124,6 +125,7 @@ class TestTopBarUILayout(unittest.TestCase):
         self.assertIn("importlib.reload(_contract_values_mod)", app_src)
         self.assertIn("importlib.reload(_guarantees_mod)", app_src)
         self.assertIn("importlib.reload(_social_insurance_mod)", app_src)
+        self.assertIn("importlib.reload(_exec_summary_mod)", app_src)
         self.assertIn("<strong>المصنع:</strong>", app_src)
 
     def test_filter_controls_render_cleanly_in_apptest(self) -> None:

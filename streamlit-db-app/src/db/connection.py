@@ -612,3 +612,80 @@ def fetch_social_insurance_report_data(_supabase: Client) -> Dict[str, pd.DataFr
             'companyid, contractid, "التاريخ", "نوع العملية", "تامينات اجتماعية", "قيمة الشيك", "الغرض من إصدار الشيك", "المستحق صرفه من تامينات اجتماعيه"',
         ),
     }
+
+
+@st.cache_data(show_spinner=False)
+def fetch_executive_summary_data(_supabase: Client) -> Dict[str, pd.DataFrame]:
+    """Fetch v_contract_summary and supporting tables for multi-level Executive Summary."""
+    empty_bundle: Dict[str, pd.DataFrame] = {
+        "contract_summary": pd.DataFrame(),
+        "companies": pd.DataFrame(),
+        "contracts": pd.DataFrame(),
+        "suppliers": pd.DataFrame(),
+        "supplier_costs": pd.DataFrame(),
+        "invoices": pd.DataFrame(),
+        "checks": pd.DataFrame(),
+        "guarantees": pd.DataFrame(),
+        "certificates": pd.DataFrame(),
+    }
+    if _supabase is None:
+        return empty_bundle
+
+    def _safe_fetch_df(table_name: str, select_expr: str, fallback_expr: Optional[str] = None) -> pd.DataFrame:
+        try:
+            resp = _supabase.table(table_name).select(select_expr).execute()
+            df_out = pd.DataFrame(resp.data or [])
+        except Exception:
+            if not fallback_expr:
+                return pd.DataFrame()
+            try:
+                resp = _supabase.table(table_name).select(fallback_expr).execute()
+                df_out = pd.DataFrame(resp.data or [])
+            except Exception:
+                return pd.DataFrame()
+        return coerce_money_columns(df_out) if not df_out.empty else df_out
+
+    return {
+        "contract_summary": _safe_fetch_df(
+            "v_contract_summary",
+            "*",
+            '"اسم المشروع","تاريخ التعاقد","قيمة التعاقد","حجم الاعمال المنفذة","نسبة الاعمال المنفذة",'
+            '"حجم الاعمال المنفذة 2026","نسبة الاعمال المنفذة 2026","حجم الاعمال المنفذة الفعليه 2026",'
+            '"نسبة الاعمال المنفذة الفعليه 2026","الدفعه المقدمه","التحصيلات","التحصيلات 2026",'
+            '"التحصيلات الفعليه 2026","مواد اوليه","مواد اوليه 2026","مقاولين باطن","مقاولين باطن 2026",'
+            '"مصروفات تامينات اجتماعية","مصروفات تامينات اجتماعية 2026",'
+            '"المستحق صرفه من تامينات اجتماعيه","المتبقي من دفعات المقدمه","المستحق صرفه"',
+        ),
+        "companies": _safe_fetch_df(
+            "company",
+            'companyid, companyname, factoryname, "اخر تعديل"',
+            "companyid, companyname, factoryname",
+        ),
+        "contracts": _safe_fetch_df(
+            "contract",
+            'contractid, companyid, "اسم المشروع", "تاريخ التعاقد", "قيمة التعاقد", "رابط نسخة العقد"',
+            "*",
+        ),
+        "suppliers": _safe_fetch_df("supplier", 'supplierid, "اسم المورد", "المواد الخام"', "*"),
+        "supplier_costs": _safe_fetch_df(
+            "supplier_monthly_cost",
+            'companyid, contractid, supplierid, "من تاريخ", "الي تاريخ", "القيمة خلال الفترة"',
+            "*",
+        ),
+        "invoices": _safe_fetch_df("invoice", "*"),
+        "checks": _safe_fetch_df(
+            "checks",
+            'contractid, "تاريخ الشيك", "رابط نسخة الشيك"',
+            "*",
+        ),
+        "guarantees": _safe_fetch_df(
+            "guarantee",
+            'contractid, "تاريخ إصدار الضمان", "رابط نسخة الضمان"',
+            "*",
+        ),
+        "certificates": _safe_fetch_df(
+            "social_insurance_certificate",
+            'contractid, "تاريخ الإصدار", "رابط شهادة تامينات"',
+            "*",
+        ),
+    }

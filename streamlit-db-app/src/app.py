@@ -49,6 +49,7 @@ if (
     not hasattr(_money_mod, "is_money_column")
     or not hasattr(_money_mod, "parse_numeric_scalar")
     or "رد تامينات اجتماعيه (شيكات)" not in getattr(_money_mod, "MONEY_COLUMNS", ())
+    or "فجوة التحصيل عن الأعمال" not in getattr(_money_mod, "MONEY_COLUMNS", ())
 ):
     _money_mod = importlib.reload(_money_mod)
 EXCEL_MONEY_FORMAT = _money_mod.EXCEL_MONEY_FORMAT
@@ -63,6 +64,7 @@ import db.connection as _conn_mod
 if (
     not hasattr(_conn_mod, "fetch_company_factory_name")
     or not hasattr(_conn_mod, "fetch_social_insurance_report_data")
+    or not hasattr(_conn_mod, "fetch_executive_summary_data")
     or not hasattr(_conn_mod, "coerce_money_columns")
 ):
     _conn_mod = importlib.reload(_conn_mod)
@@ -83,6 +85,7 @@ if (
     or "guarantee_letters" not in _filters_mod.FINANCIAL_REPORT_KEYS
     or "guarantee_checks" not in _filters_mod.FINANCIAL_REPORT_KEYS
     or "social_insurance" not in _filters_mod.FINANCIAL_REPORT_KEYS
+    or "executive_summary" not in _filters_mod.FINANCIAL_REPORT_KEYS
 ):
     _filters_mod = importlib.reload(_filters_mod)
 
@@ -143,6 +146,11 @@ if (
 ):
     _social_insurance_mod = importlib.reload(_social_insurance_mod)
 render_social_insurance_report = _social_insurance_mod.render_social_insurance_report
+
+import reports.executive_summary as _exec_summary_mod
+if not hasattr(_exec_summary_mod, "render_executive_summary_report"):
+    _exec_summary_mod = importlib.reload(_exec_summary_mod)
+render_executive_summary_report = _exec_summary_mod.render_executive_summary_report
 
 # =========================================================
 # Paths / Assets
@@ -1811,6 +1819,9 @@ def main() -> None:
             return
         if report_key == "social_insurance":
             render_social_insurance_report(conn)
+            return
+        if report_key == "executive_summary":
+            render_executive_summary_report(conn)
             return
         return
 
