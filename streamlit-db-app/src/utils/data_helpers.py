@@ -1,6 +1,8 @@
 import datetime
 import pandas as pd
 
+from utils.money_format import coerce_money_columns, is_money_column, parse_numeric_scalar
+
 
 def normalize_date_for_supabase(value):
     if value is None:
@@ -126,7 +128,8 @@ def prepare_contract_values_dataframe(raw_df: pd.DataFrame, date_from=None, date
         date_to_dt = pd.to_datetime(date_to)
         df = df[df["تاريخ التعاقد"] <= date_to_dt]
 
-    df["قيمة التعاقد"] = pd.to_numeric(df["قيمة التعاقد"], errors="coerce").fillna(0)
+    df["قيمة التعاقد"] = df["قيمة التعاقد"].map(parse_numeric_scalar).fillna(0.0)
+    df = coerce_money_columns(df)
     df["تاريخ التعاقد"] = df["تاريخ التعاقد"].dt.strftime("%Y-%m-%d")
     return df
 
@@ -224,9 +227,14 @@ def prepare_invoice_dataframe(df: pd.DataFrame) -> pd.DataFrame:
         )
     for column in work.columns:
         if column not in {"contractid", "companyid"} and column not in {"تاريخ إصدار المستخلص"}:
-            converted = pd.to_numeric(work[column], errors="coerce")
-            if converted.notna().any():
-                work[column] = converted
+            if is_money_column(column):
+                parsed = work[column].map(parse_numeric_scalar)
+                if parsed.notna().any():
+                    work[column] = parsed.astype("float64")
+            else:
+                converted = pd.to_numeric(work[column], errors="coerce")
+                if converted.notna().any():
+                    work[column] = converted
     return work
 
 

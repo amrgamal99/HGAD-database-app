@@ -17,6 +17,7 @@ import streamlit as st
 from supabase import Client
 
 from components.selectable_dataframe import render_selectable_dataframe
+from utils.money_format import parse_numeric_scalar
 
 EXCEL_FILE_NAME = "تقرير_شامل_لكل_خطابات_الضمان.xlsx"
 LETTERS_EXCEL_FILE_NAME = "تقرير_خطابات_الضمان.xlsx"
@@ -536,10 +537,8 @@ def prepare_guarantees_dataframe(
     if df.empty:
         return df
 
-    df["قيمة خطاب الضمان الحالية"] = pd.to_numeric(df["قيمة خطاب الضمان الحالية"], errors="coerce").fillna(0.0)
-    df["قيمه ما تم تخفيضه في خطاب ضمان"] = pd.to_numeric(
-        df["قيمه ما تم تخفيضه في خطاب ضمان"], errors="coerce"
-    ).fillna(0.0)
+    df["قيمة خطاب الضمان الحالية"] = df["قيمة خطاب الضمان الحالية"].map(parse_numeric_scalar).fillna(0.0)
+    df["قيمه ما تم تخفيضه في خطاب ضمان"] = df["قيمه ما تم تخفيضه في خطاب ضمان"].map(parse_numeric_scalar).fillna(0.0)
     df["المتبقي"] = df["قيمة خطاب الضمان الحالية"] - df["قيمه ما تم تخفيضه في خطاب ضمان"]
 
     df["نوع الضمان"] = df["نوع الضمان"].fillna("cash cover").astype(str).str.strip()

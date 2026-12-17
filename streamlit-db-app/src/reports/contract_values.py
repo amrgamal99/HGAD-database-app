@@ -14,6 +14,7 @@ from utils.data_helpers import (
     build_contract_value_summary,
     prepare_contract_values_dataframe,
 )
+from utils.money_format import EXCEL_MONEY_FORMAT, parse_numeric_scalar
 
 # Invisible bidi/formatting characters that often sneak into Arabic strings
 # when copy-pasted between files/editors. Stripping them prevents column
@@ -181,7 +182,20 @@ def _write_details_sheet(
                     ws.write_url(row_num, idx, url, formats["hyperlink"], "فتح العقد")
             ws.set_column(idx, idx, 28)
         elif "قيمة" in label or "قيمه" in label:
-            ws.set_column(idx, idx, 22, formats["money"])
+            max_len = len(label)
+            for row_num, val in enumerate(df[col], start=6):
+                if pd.isna(val) or (isinstance(val, str) and not val.strip()):
+                    ws.write_blank(row_num, idx, None, formats["money"])
+                    continue
+                num = parse_numeric_scalar(val)
+                if num is not None:
+                    ws.write_number(row_num, idx, float(num), formats["money"])
+                    max_len = max(max_len, len(f"{num:,.2f}"))
+                else:
+                    text = str(val).strip()
+                    ws.write(row_num, idx, text)
+                    max_len = max(max_len, len(text))
+            ws.set_column(idx, idx, min(max(max_len + 4, 22), 36), formats["money"])
         elif label == "اسم المشروع":
             ws.set_column(idx, idx, 42)
         elif label in ("اسم الشركة", "اسم المصنع"):
@@ -216,12 +230,12 @@ def _excel_bytes(
                 "border": 1,
                 "text_wrap": True,
             }),
-            "money": workbook.add_format({"num_format": "#,##0.00"}),
+            "money": workbook.add_format({"num_format": EXCEL_MONEY_FORMAT}),
             "total_label": workbook.add_format({
                 "bold": True, "bg_color": "#D9EAD3", "border": 1, "align": "right",
             }),
             "total_money": workbook.add_format({
-                "bold": True, "bg_color": "#D9EAD3", "border": 1, "num_format": "#,##0.00",
+                "bold": True, "bg_color": "#D9EAD3", "border": 1, "num_format": EXCEL_MONEY_FORMAT,
             }),
             "hyperlink": workbook.add_format({"font_color": "blue", "underline": 1}),
         }

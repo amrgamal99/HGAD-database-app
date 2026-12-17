@@ -3,6 +3,8 @@ import pandas as pd
 from supabase import create_client, Client
 from typing import Dict, Optional, Tuple
 
+from utils.money_format import coerce_money_columns
+
 # تهيئة عميل Supabase مرة واحدة
 @st.cache_resource
 def get_db_connection() -> Optional[Client]:
@@ -283,6 +285,9 @@ def fetch_data(supabase: Client, company_name: str, project_name: str, target_ta
                 except Exception:
                     pass
 
+        if not df.empty:
+            df = coerce_money_columns(df)
+
         return df
     except Exception as e:
         st.caption(f"⚠️ fetch_data error: {e}")
@@ -358,6 +363,7 @@ def fetch_financial_flow_view(
                     pass
             # Auto-drops fully-NULL columns (e.g. insurance col for contracts with no insurance)
             df.dropna(axis=1, how="all", inplace=True)
+            df = coerce_money_columns(df)
 
         return df
     except Exception as e:
@@ -413,6 +419,7 @@ def fetch_contract_summary_view(
                     pass
             # NULL columns auto-dropped for contracts with no insurance/advance data
             df.dropna(axis=1, how="all", inplace=True)
+            df = coerce_money_columns(df)
         return df.head(1)
     except Exception as e:
         st.caption(f"⚠️ fetch_contract_summary_view error: {e}")
@@ -470,7 +477,7 @@ def fetch_invoice_report_data(
             invoice_df = invoice_df.merge(contract_df, on="contractid", how="left", suffixes=("", "_contract"))
         if not company_df.empty and "companyid" in invoice_df.columns:
             invoice_df = invoice_df.merge(company_df, on="companyid", how="left", suffixes=("", "_company"))
-        return invoice_df
+        return coerce_money_columns(invoice_df)
     except Exception as e:
         st.caption(f"⚠️ fetch_invoice_report_data error: {e}")
         return pd.DataFrame()
@@ -522,7 +529,7 @@ def fetch_checks_report_data(
                 how="left",
                 suffixes=("", "_company"),
             )
-        return checks_df
+        return coerce_money_columns(checks_df)
     except Exception as e:
         st.caption(f"⚠️ fetch_checks_report_data error: {e}")
         return pd.DataFrame()

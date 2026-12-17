@@ -16,6 +16,8 @@ import pandas as pd
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
+from utils.money_format import build_money_column_config, prepare_money_display_dataframe
+
 _BIDI_AND_ZERO_WIDTH_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\ufeff]")
 _DIGIT_TRANSLATION = str.maketrans(
     {
@@ -638,14 +640,15 @@ def render_selectable_dataframe(
     if df is None or df.empty:
         return SelectionStats()
 
-    work_df = df.reset_index(drop=True)
+    work_df = prepare_money_display_dataframe(df.reset_index(drop=True))
+    merged_col_config = build_money_column_config(work_df, column_config)
     data_digest = _compute_dataset_digest(work_df)
 
     _render_selectable_fragment(
         work_df,
         key=key,
         data_digest=data_digest,
-        column_config=column_config,
+        column_config=merged_col_config or None,
         hide_index=hide_index,
         height=height,
         use_container_width=use_container_width,

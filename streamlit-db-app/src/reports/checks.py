@@ -10,6 +10,7 @@ from supabase import Client
 
 from components.selectable_dataframe import render_selectable_dataframe
 from db.connection import fetch_checks_report_data
+from utils.money_format import EXCEL_MONEY_FORMAT, coerce_money_columns, parse_numeric_scalar
 
 CHECK_DATE = "تاريخ الشيك"
 RECEIPT_DATE = "تاريخ استلام شيك"
@@ -77,6 +78,7 @@ def _prepare_display_dataframe(df: pd.DataFrame) -> pd.DataFrame:
             work[column] = pd.NA
 
     display_df = work.loc[:, list(CHECK_COLUMNS)].copy()
+    display_df = coerce_money_columns(display_df)
     for column in (CHECK_DATE, RECEIPT_DATE):
         display_df[column] = (
             pd.to_datetime(display_df[column], errors="coerce")
@@ -183,6 +185,7 @@ def _render_checks_details(display_df: pd.DataFrame) -> None:
 
 
 def _to_excel_bytes(df: pd.DataFrame) -> bytes:
+    work = coerce_money_columns(df)
     buffer = BytesIO()
     with pd.ExcelWriter(buffer, engine="xlsxwriter") as writer:
         from xlsxwriter.utility import xl_col_to_name
@@ -190,7 +193,7 @@ def _to_excel_bytes(df: pd.DataFrame) -> bytes:
         workbook = writer.book
         sheet_name = "الشيكات"
         start_row = 5
-        df.to_excel(writer, index=False, sheet_name=sheet_name, startrow=start_row)
+        work.to_excel(writer, index=False, sheet_name=sheet_name, startrow=start_row)
         worksheet = writer.sheets[sheet_name]
         worksheet.right_to_left()
         worksheet.hide_gridlines(2)
@@ -198,7 +201,7 @@ def _to_excel_bytes(df: pd.DataFrame) -> bytes:
         worksheet.set_row(0, 25)
         worksheet.set_row(1, 25)
 
-        column_count = len(df.columns)
+        column_count = len(work.columns)
         last_column = xl_col_to_name(column_count - 1)
         title_format = workbook.add_format({
             "bold": True,
@@ -216,7 +219,7 @@ def _to_excel_bytes(df: pd.DataFrame) -> bytes:
             title_format,
         )
 
-        row_count = len(df)
+        row_count = len(work)
         worksheet.add_table(
             start_row,
             0,
@@ -225,7 +228,7 @@ def _to_excel_bytes(df: pd.DataFrame) -> bytes:
             {
                 "name": "ChecksTable",
                 "style": "Table Style Medium 2",
-                "columns": [{"header": str(column)} for column in df.columns],
+                "columns": [{"header": str(column)} for column in work.columns],
             },
         )
 
@@ -242,25 +245,46 @@ def _to_excel_bytes(df: pd.DataFrame) -> bytes:
             RECEIPT_DATE: 18,
             "السنة_المالية_المحاسبية": 22,
         }
-        amount_format = workbook.add_format({"num_format": "#,##0.00"})
+        amount_format = workbook.add_format({"num_format": EXCEL_MONEY_FORMAT})
         hyperlink_format = workbook.add_format({
             "font_color": "blue",
             "underline": 1,
         })
 
         link_column = None
-        for column_index, column in enumerate(df.columns):
-            worksheet.set_column(
-                column_index,
-                column_index,
-                widths.get(str(column), 20),
-                amount_format if column == "قيمة الشيك" else None,
-            )
+        for column_index, column in enumerate(work.columns):
+            if column == "قيمة الشيك":
+                max_len = len(str(column))
+                for row_index, val in enumerate(work.iloc[:, column_index], start=start_row + 1):
+                    if pd.isna(val) or (isinstance(val, str) and not val.strip()):
+                        worksheet.write_blank(row_index, column_index, None, amount_format)
+                        continue
+                    num = parse_numeric_scalar(val)
+                    if num is not None:
+                        worksheet.write_number(row_index, column_index, float(num), amount_format)
+                        max_len = max(max_len, len(f"{num:,.2f}"))
+                    else:
+                        sval = str(val).strip()
+                        worksheet.write(row_index, column_index, sval)
+                        max_len = max(max_len, len(sval))
+                worksheet.set_column(
+                    column_index,
+                    column_index,
+                    max(widths.get(str(column), 18), min(max_len + 4, 36)),
+                    amount_format,
+                )
+            else:
+                worksheet.set_column(
+                    column_index,
+                    column_index,
+                    widths.get(str(column), 20),
+                    None,
+                )
             if column == "رابط نسخة الشيك":
                 link_column = column_index
 
         if link_column is not None:
-            for row_index, value in enumerate(df.iloc[:, link_column], start=start_row + 1):
+            for row_index, value in enumerate(work.iloc[:, link_column], start=start_row + 1):
                 if pd.isna(value):
                     continue
                 url = str(value).strip()

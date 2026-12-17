@@ -67,8 +67,22 @@ create_column_search = _filters_mod.create_column_search
 create_primary_category_selector = _filters_mod.create_primary_category_selector
 create_financial_report_selector = _filters_mod.create_financial_report_selector
 
+import utils.money_format as _money_mod
+if not hasattr(_money_mod, "is_money_column") or not hasattr(_money_mod, "parse_numeric_scalar"):
+    _money_mod = importlib.reload(_money_mod)
+EXCEL_MONEY_FORMAT = _money_mod.EXCEL_MONEY_FORMAT
+coerce_money_columns = _money_mod.coerce_money_columns
+format_money_text = _money_mod.format_money_text
+format_percentage_text = _money_mod.format_percentage_text
+is_money_column = _money_mod.is_money_column
+is_percentage_column = _money_mod.is_percentage_column
+parse_numeric_scalar = _money_mod.parse_numeric_scalar
+
 import components.selectable_dataframe as _selectable_mod
-if hasattr(_selectable_mod, "_build_css") and "#217346" in _selectable_mod._build_css():
+if (
+    (hasattr(_selectable_mod, "_build_css") and "#217346" in _selectable_mod._build_css())
+    or not hasattr(_selectable_mod, "build_money_column_config")
+):
     _selectable_mod = importlib.reload(_selectable_mod)
 render_selectable_dataframe = _selectable_mod.render_selectable_dataframe
 
@@ -576,7 +590,7 @@ def _is_date_col(col_name: str) -> bool:
     return any(k in cn for k in _DATE_KEYWORDS)
 
 def _is_percentage_col(col_name: str) -> bool:
-    return "نسبة الاعمال المنفذة" in str(col_name)
+    return is_percentage_column(col_name)
 
 def _preprocess_df_for_pdf(df: pd.DataFrame) -> pd.DataFrame:
     """
@@ -614,7 +628,16 @@ def _pick_excel_engine() -> Optional[str]:
 def _estimate_col_widths_chars(df: pd.DataFrame) -> List[float]:
     widths = []
     for col in df.columns:
-        max_len = max([len(str(col))] + [len(str(v)) for v in df[col].values])
+        is_money = is_money_column(col) and not is_percentage_column(col)
+        val_lens = []
+        for v in df[col].values:
+            if is_money:
+                num = parse_numeric_scalar(v)
+                if num is not None:
+                    val_lens.append(len(f"{num:,.2f}"))
+                    continue
+            val_lens.append(0 if (v is None or (isinstance(v, float) and pd.isna(v))) else len(str(v)))
+        max_len = max([len(str(col))] + val_lens)
         widths.append(min(max_len + 4, 60))
     return widths
 
@@ -654,11 +677,14 @@ def _insert_wide_logo(ws, df: pd.DataFrame, start_row: int, start_col: int = 0) 
         return start_row + 1
 
 def _write_excel_table(ws, workbook, df: pd.DataFrame, start_row: int, start_col: int) -> Tuple[int, int, int, int]:
-    hdr_fmt  = workbook.add_format({"align": "right", "bold": True})
-    fmt_text = workbook.add_format({"align": "right"})
-    fmt_date = workbook.add_format({"align": "right", "num_format": "yyyy-mm-dd"})
-    fmt_num  = workbook.add_format({"align": "right", "num_format": "#,##0.00"})
-    fmt_link = workbook.add_format({"font_color": "blue", "underline": 1, "align": "right"})
+    df = coerce_money_columns(df)
+    hdr_fmt       = workbook.add_format({"align": "right", "bold": True})
+    fmt_text      = workbook.add_format({"align": "right"})
+    fmt_date      = workbook.add_format({"align": "right", "num_format": "yyyy-mm-dd"})
+    fmt_num       = workbook.add_format({"align": "right", "num_format": EXCEL_MONEY_FORMAT})
+    fmt_plain_int = workbook.add_format({"align": "right", "num_format": "0"})
+    fmt_pct       = workbook.add_format({"align": "right", "num_format": "0.00"})
+    fmt_link      = workbook.add_format({"font_color": "blue", "underline": 1, "align": "right"})
 
     # ✅ صفوف المجموع وعدد الصفوف — أحمر + عريض
     fmt_sum_label = workbook.add_format({
@@ -669,7 +695,7 @@ def _write_excel_table(ws, workbook, df: pd.DataFrame, start_row: int, start_col
     fmt_sum_num = workbook.add_format({
         "align": "right", "bold": True,
         "font_color": "#FFFFFF", "bg_color": "#C00000",
-        "num_format": "#,##0.00",
+        "num_format": EXCEL_MONEY_FORMAT,
         "border": 1, "border_color": "#A00000"
     })
     fmt_sum_empty = workbook.add_format({
@@ -694,6 +720,10 @@ def _write_excel_table(ws, workbook, df: pd.DataFrame, start_row: int, start_col
     })
 
     r0, c0 = start_row, start_col
+    no_comma_keywords = {
+        _normalize_name(k)
+        for k in ["id", "رقم", "سنة", "السنة", "عدد", "code", "كود"]
+    }
 
     for j, col in enumerate(df.columns):
         ws.write(r0, c0 + j, col, hdr_fmt)
@@ -702,15 +732,33 @@ def _write_excel_table(ws, workbook, df: pd.DataFrame, start_row: int, start_col
         for j, col in enumerate(df.columns):
             val = df.iloc[i, j]
             colname = str(col)
-            sval = "" if pd.isna(val) else str(val)
+            is_missing = val is None or (isinstance(val, float) and pd.isna(val)) or pd.isna(val)
+            sval = "" if is_missing else str(val).strip()
             if sval.startswith(("http://", "https://")) or ("رابط" in colname and sval):
                 ws.write_url(r0 + 1 + i, c0 + j, sval, fmt_link, string="فتح الرابط")
+            elif is_missing or not sval:
+                ws.write_blank(r0 + 1 + i, c0 + j, None, fmt_text)
             elif pd.api.types.is_datetime64_any_dtype(df[col]):
-                if pd.notna(val): ws.write_datetime(r0 + 1 + i, c0 + j, pd.to_datetime(val), fmt_date)
-                else: ws.write_blank(r0 + 1 + i, c0 + j, None, fmt_text)
+                ws.write_datetime(r0 + 1 + i, c0 + j, pd.to_datetime(val), fmt_date)
+            elif is_percentage_column(colname):
+                if isinstance(val, str) and sval.endswith("%"):
+                    ws.write(r0 + 1 + i, c0 + j, sval, fmt_text)
+                else:
+                    num = parse_numeric_scalar(val)
+                    if num is not None:
+                        ws.write_number(r0 + 1 + i, c0 + j, float(num), fmt_pct)
+                    else:
+                        ws.write(r0 + 1 + i, c0 + j, sval, fmt_text)
+            elif is_money_column(colname):
+                num = parse_numeric_scalar(val)
+                if num is not None:
+                    ws.write_number(r0 + 1 + i, c0 + j, float(num), fmt_num)
+                else:
+                    ws.write(r0 + 1 + i, c0 + j, sval, fmt_text)
             elif pd.api.types.is_numeric_dtype(df[col]):
-                if pd.notna(val): ws.write_number(r0 + 1 + i, c0 + j, float(val), fmt_num)
-                else: ws.write_blank(r0 + 1 + i, c0 + j, None, fmt_text)
+                col_norm_raw = _normalize_name(colname.lower())
+                cell_fmt = fmt_plain_int if any(kw in col_norm_raw for kw in no_comma_keywords) else fmt_num
+                ws.write_number(r0 + 1 + i, c0 + j, float(val), cell_fmt)
             else:
                 ws.write(r0 + 1 + i, c0 + j, sval, fmt_text)
 
@@ -726,15 +774,20 @@ def _write_excel_table(ws, workbook, df: pd.DataFrame, start_row: int, start_col
     if len(df.columns) > 0:
         ws.write(sum_row_idx, c0, "المجموع", fmt_sum_label)
     for j, col in enumerate(df.columns):
-        if j == 0: continue
+        if j == 0:
+            continue
         col_norm = _normalize_name(str(col).lower())
-        if not any(kw in col_norm for kw in exclude_keywords):
+        if not is_percentage_column(col) and not any(kw in col_norm for kw in exclude_keywords):
             try:
-                numeric_col = pd.to_numeric(df[col], errors='coerce')
+                if is_money_column(col):
+                    numeric_col = df[col].map(parse_numeric_scalar)
+                    numeric_col = pd.to_numeric(numeric_col, errors="coerce")
+                else:
+                    numeric_col = pd.to_numeric(df[col], errors='coerce')
                 if not numeric_col.isna().all():
                     s = numeric_col.sum()
                     if not pd.isna(s) and abs(s) > 0.001:
-                        ws.write(sum_row_idx, c0 + j, s, fmt_sum_num)
+                        ws.write_number(sum_row_idx, c0 + j, float(s), fmt_sum_num)
                     else:
                         ws.write(sum_row_idx, c0 + j, "", fmt_sum_empty)
                 else:
@@ -768,10 +821,11 @@ def _write_excel_table(ws, workbook, df: pd.DataFrame, start_row: int, start_col
 def _auto_excel_sheet(writer, df: pd.DataFrame, sheet_name: str, title_line: str, put_logo: bool = True):
     engine = writer.engine
     safe_name = (sheet_name or "Sheet1")[:31]
-    df_x = df.copy()
+    df_x = coerce_money_columns(df)
     if engine == "xlsxwriter":
         wb = writer.book
         ws = wb.add_worksheet(safe_name)
+        ws.right_to_left()
         writer.sheets[safe_name] = ws
         cur_row = 0
         if put_logo:
@@ -788,6 +842,16 @@ def _auto_excel_sheet(writer, df: pd.DataFrame, sheet_name: str, title_line: str
         ws.set_margins(left=0.3, right=0.3, top=0.5, bottom=0.5)
     else:
         df_x.to_excel(writer, index=False, sheet_name=safe_name)
+        ws = writer.sheets[safe_name]
+        ws.sheet_view.rightToLeft = True
+        for ci, col in enumerate(df_x.columns, start=1):
+            if is_money_column(col) and not is_percentage_column(col):
+                for ri in range(2, len(df_x) + 2):
+                    cell = ws.cell(ri, ci)
+                    num = parse_numeric_scalar(cell.value)
+                    if num is not None:
+                        cell.value = float(num)
+                        cell.number_format = EXCEL_MONEY_FORMAT
 
 def make_excel_bytes(df: pd.DataFrame, sheet_name: str, title_line: str, put_logo: bool = True) -> Optional[bytes]:
     engine = _pick_excel_engine()
@@ -816,6 +880,7 @@ def make_excel_single_sheet_stacked(dfs: Dict[str, pd.DataFrame], title_line: st
         if writer.engine == "xlsxwriter":
             wb = writer.book
             ws = wb.add_worksheet(sheet_name[:31])
+            ws.right_to_left()
             writer.sheets[sheet_name[:31]] = ws
             cur_row = 0
             if put_logo:
@@ -945,7 +1010,7 @@ def _fmt_integer_no_comma(x) -> str:
     except Exception:
         return sx
 
-_NO_COMMA_COLS = {"رقمالشيك"}   # normalized names (spaces/tatweel stripped)
+_NO_COMMA_COLS = {"رقمالشيك", "السنةالماليةالمحاسبية", "السنة_المالية_المحاسبية"}   # normalized names (spaces/tatweel stripped)
 
 def _format_numbers_for_display(df: pd.DataFrame, no_comma_cols: Optional[List[str]] = None) -> pd.DataFrame:
     """Format numbers in a DataFrame for display; also applies PDF pre-processing.
@@ -1189,11 +1254,18 @@ def _apply_date_filter(df: pd.DataFrame, dfrom, dto) -> pd.DataFrame:
             pass
     return out
 
-def _fmt_value(v) -> str:
+def _fmt_value(v, col_name: str = "") -> str:
+    if col_name and is_percentage_column(col_name):
+        return format_percentage_text(v)
+    if col_name and is_money_column(col_name):
+        return format_money_text(v)
     try:
-        if isinstance(v, str) and v.strip().endswith("%"): return v
-        f = float(str(v).replace(",", ""))
-        return f"{f:,.2f}"
+        if isinstance(v, str) and v.strip().endswith("%"):
+            return v
+        num = parse_numeric_scalar(v)
+        if num is not None:
+            return f"{num:,.2f}"
+        return "" if (v is None or (isinstance(v, float) and pd.isna(v))) else str(v)
     except Exception:
         return "" if (v is None or (isinstance(v, float) and pd.isna(v))) else str(v)
 
@@ -1202,7 +1274,7 @@ def _row_to_pairs_from_data(row: pd.Series) -> List[Tuple[str, str]]:
     pairs = []
     for col, val in row.items():
         if any(k in str(col).lower() for k in ignore_substrings): continue
-        sval = _fmt_value(val)
+        sval = _fmt_value(val, str(col))
         if sval == "" or sval.lower() == "nan": continue
         pairs.append((str(col), sval))
     return pairs

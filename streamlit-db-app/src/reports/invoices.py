@@ -18,6 +18,13 @@ from supabase import Client
 from components.selectable_dataframe import render_selectable_dataframe
 from db.connection import fetch_invoice_report_data
 from utils.data_helpers import invoice_latest_rows, invoice_numeric_summary
+from utils.money_format import (
+    EXCEL_MONEY_FORMAT,
+    coerce_money_columns,
+    is_money_column,
+    is_percentage_column,
+    parse_numeric_scalar,
+)
 
 DATE_COLUMN = "تاريخ إصدار المستخلص"
 VIEW_PERIOD = "period"
@@ -238,10 +245,52 @@ def _prepare_display_dataframe(
 
 
 def _to_excel_bytes(df: pd.DataFrame, sheet_name: str) -> bytes:
+    work = coerce_money_columns(df)
     buffer = BytesIO()
     with pd.ExcelWriter(buffer, engine="xlsxwriter") as writer:
-        df.to_excel(writer, index=False, sheet_name=sheet_name)
-        writer.sheets[sheet_name].right_to_left()
+        workbook = writer.book
+        safe_sheet = sheet_name[:31]
+        work.to_excel(writer, index=False, sheet_name=safe_sheet)
+        ws = writer.sheets[safe_sheet]
+        ws.right_to_left()
+        ws.freeze_panes(1, 0)
+
+        money_fmt = workbook.add_format({"num_format": EXCEL_MONEY_FORMAT})
+        link_fmt = workbook.add_format({"font_color": "blue", "underline": 1})
+        text_fmt = workbook.add_format({"align": "right"})
+
+        for col_idx, col_name in enumerate(work.columns):
+            col_str = str(col_name)
+            is_money = is_money_column(col_str) and not is_percentage_column(col_str)
+            is_link = "رابط" in col_str
+            max_len = len(col_str)
+
+            for row_idx, val in enumerate(work.iloc[:, col_idx], start=1):
+                if pd.isna(val) or (isinstance(val, str) and not val.strip()):
+                    ws.write_blank(row_idx, col_idx, None, money_fmt if is_money else text_fmt)
+                    continue
+                if is_link:
+                    url = str(val).strip()
+                    if url.lower().startswith(("http://", "https://")):
+                        ws.write_url(row_idx, col_idx, url, link_fmt, string="فتح المستخلص")
+                        max_len = max(max_len, 14)
+                    else:
+                        ws.write(row_idx, col_idx, url, text_fmt)
+                        max_len = max(max_len, len(url))
+                elif is_money:
+                    num = parse_numeric_scalar(val)
+                    if num is not None:
+                        ws.write_number(row_idx, col_idx, float(num), money_fmt)
+                        max_len = max(max_len, len(f"{num:,.2f}"))
+                    else:
+                        sval = str(val).strip()
+                        ws.write(row_idx, col_idx, sval, text_fmt)
+                        max_len = max(max_len, len(sval))
+                else:
+                    max_len = max(max_len, len(str(val)))
+
+            width = min(max(max_len + 4, 14), 50)
+            ws.set_column(col_idx, col_idx, width, money_fmt if is_money else None)
     return buffer.getvalue()
 
 
