@@ -113,6 +113,7 @@ class TestTopBarUILayout(unittest.TestCase):
             "show_date_filters",
             inspect.signature(contract_values_mod.render_contract_values_report).parameters,
         )
+        self.assertIn("guarantees", filters_mod.FINANCIAL_REPORT_KEYS)
         app_src = (PROJECT_SRC / "app.py").read_text(encoding="utf-8")
         self.assertIn("importlib.reload(_filters_mod)", app_src)
         self.assertIn("importlib.reload(_selectable_mod)", app_src)

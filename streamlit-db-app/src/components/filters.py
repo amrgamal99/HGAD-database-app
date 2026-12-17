@@ -356,12 +356,16 @@ def create_primary_category_selector() -> str:
     return " ".join(str(selected or "قاعدة البيانات").split())
 
 
+FINANCIAL_REPORT_KEYS = ("contract_values", "invoices", "checks", "guarantees")
+
+
 def create_financial_report_selector() -> Tuple[str, str]:
     """Choose the financial report and, where applicable, its view using 1-click pills."""
     report_labels = {
         "contract_values": "📑 حصر قيمة العقود",
         "invoices": "🧾 المستخلصات",
         "checks": "💳 التحويلات والشيكات",
+        "guarantees": "🛡️ خطابات ضمان و شيكات الضمان",
     }
     report_key = _segmented_single(
         "نوع التقرير المالي",

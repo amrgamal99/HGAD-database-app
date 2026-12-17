@@ -51,7 +51,11 @@ from db.connection import (
     fetch_contract_summary_view,
 )
 import components.filters as _filters_mod
-if "search_query" not in inspect.signature(_filters_mod.create_company_dropdown).parameters:
+if (
+    "search_query" not in inspect.signature(_filters_mod.create_company_dropdown).parameters
+    or not hasattr(_filters_mod, "FINANCIAL_REPORT_KEYS")
+    or "guarantees" not in _filters_mod.FINANCIAL_REPORT_KEYS
+):
     _filters_mod = importlib.reload(_filters_mod)
 
 create_factory_dropdown = _filters_mod.create_factory_dropdown
@@ -78,6 +82,10 @@ from reports.checks import (
     RECEIPT_DATE,
     render_checks_report,
 )
+import reports.guarantees as _guarantees_mod
+GUARANTEE_DEFAULT_START_DATE = _guarantees_mod.DEFAULT_START_DATE
+GUARANTEE_DEFAULT_END_DATE = _guarantees_mod.DEFAULT_END_DATE
+render_guarantees_report = _guarantees_mod.render_guarantees_report
 
 # =========================================================
 # Paths / Assets
@@ -1497,6 +1505,7 @@ def main() -> None:
     sidebar_check_date_field = CHECK_DATE
     sidebar_check_number_prefix = None
     sidebar_check_purpose = None
+    guarantees_currency = "EGP"
 
     with st.container(border=True):
         app_mode = create_primary_category_selector()
@@ -1611,6 +1620,30 @@ def main() -> None:
                             format_func=lambda purpose: purpose if purpose is not None else "الكل",
                             key="checks_search_purpose",
                         )
+            elif report_key == "guarantees":
+                st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
+                fc1, fc2, fc3 = st.columns([1, 1, 1], gap="small")
+                with fc1:
+                    sidebar_date_from = st.date_input(
+                        "من تاريخ",
+                        value=GUARANTEE_DEFAULT_START_DATE,
+                        key="guarantees_from",
+                        format="DD/MM/YYYY",
+                    )
+                with fc2:
+                    sidebar_date_to = st.date_input(
+                        "إلى تاريخ",
+                        value=GUARANTEE_DEFAULT_END_DATE,
+                        key="guarantees_to",
+                        format="DD/MM/YYYY",
+                    )
+                with fc3:
+                    guarantees_currency = st.selectbox(
+                        "العملة",
+                        options=["EGP", "USD", "الكل"],
+                        index=0,
+                        key="guarantees_currency",
+                    )
 
     normalized_app_mode = " ".join(str(app_mode or "").split())
     if normalized_app_mode == "تقارير مالية":
@@ -1642,6 +1675,14 @@ def main() -> None:
                 date_to=sidebar_date_to,
                 check_number_prefix=sidebar_check_number_prefix,
                 check_purpose=sidebar_check_purpose,
+            )
+            return
+        if report_key == "guarantees":
+            render_guarantees_report(
+                conn,
+                date_from=sidebar_date_from,
+                date_to=sidebar_date_to,
+                currency=None if guarantees_currency == "الكل" else guarantees_currency,
             )
             return
         return
