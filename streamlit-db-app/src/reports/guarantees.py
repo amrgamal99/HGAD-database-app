@@ -1620,6 +1620,122 @@ def _inject_guarantees_css() -> None:
                 padding-top: 8px;
                 margin-top: 4px;
             }
+            .gr-done-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+                gap: 12px;
+                margin: 10px 0 18px 0;
+                direction: rtl;
+            }
+            .gr-done-card {
+                background: linear-gradient(145deg, #0d1b34 0%, #091120 100%);
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                border-top: 3px solid #2563eb;
+                border-radius: 14px;
+                padding: 14px 16px;
+                box-shadow: 0 6px 18px rgba(3, 10, 24, 0.35);
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+            .gr-done-top {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
+            }
+            .gr-done-title {
+                font-size: 16px;
+                font-weight: 800;
+                color: #e0f2fe;
+                font-variant-numeric: tabular-nums;
+            }
+            .gr-done-badge {
+                background: rgba(37, 99, 235, 0.22);
+                border: 1px solid rgba(96, 165, 250, 0.45);
+                color: #bfdbfe;
+                border-radius: 999px;
+                padding: 3px 10px;
+                font-size: 11.5px;
+                font-weight: 700;
+                white-space: nowrap;
+            }
+            .gr-done-company {
+                font-size: 14px;
+                font-weight: 700;
+                color: #f1f5f9;
+                line-height: 1.35;
+            }
+            .gr-done-project {
+                font-size: 12.5px;
+                font-weight: 500;
+                color: #94a3b8;
+                line-height: 1.35;
+            }
+            .gr-done-tags {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+            .gr-done-tag {
+                background: rgba(148, 163, 184, 0.12);
+                border: 1px solid rgba(148, 163, 184, 0.24);
+                color: #cbd5e1;
+                border-radius: 8px;
+                padding: 3px 8px;
+                font-size: 11.5px;
+                font-weight: 600;
+            }
+            .gr-done-nums {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 8px;
+            }
+            .gr-done-num-box {
+                background: rgba(15, 23, 42, 0.65);
+                border: 1px solid rgba(59, 130, 246, 0.2);
+                border-radius: 10px;
+                padding: 8px 9px;
+                text-align: center;
+            }
+            .gr-done-num-box.is-zero {
+                background: rgba(30, 58, 138, 0.32);
+                border: 1px solid rgba(56, 189, 248, 0.48);
+            }
+            .gr-done-num-label {
+                font-size: 11px;
+                color: #93c5fd;
+                font-weight: 600;
+                margin-bottom: 3px;
+            }
+            .gr-done-num-val {
+                font-size: 13.5px;
+                font-weight: 800;
+                color: #f8fafc;
+                font-variant-numeric: tabular-nums;
+                direction: ltr;
+            }
+            .gr-done-num-box.is-zero .gr-done-num-val {
+                color: #38bdf8;
+            }
+            .gr-done-bar {
+                height: 6px;
+                border-radius: 999px;
+                background: linear-gradient(90deg, #2563eb 0%, #38bdf8 100%);
+                width: 100%;
+            }
+            .gr-done-link {
+                display: inline-block;
+                color: #93c5fd !important;
+                text-decoration: none;
+                font-size: 12.5px;
+                font-weight: 700;
+                border: 1px solid rgba(96, 165, 250, 0.35);
+                background: rgba(37, 99, 235, 0.14);
+                border-radius: 8px;
+                padding: 5px 10px;
+                text-align: center;
+            }
             @media (max-width: 640px) {
                 .gr-kpi-grid {
                     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -1636,6 +1752,15 @@ def _inject_guarantees_css() -> None:
                 }
                 .gr-type-val {
                     font-size: 13px !important;
+                }
+                .gr-done-card {
+                    padding: 12px 13px !important;
+                }
+                .gr-done-nums {
+                    gap: 6px !important;
+                }
+                .gr-done-num-val {
+                    font-size: 12.5px !important;
                 }
             }
             </style>
@@ -1802,6 +1927,98 @@ def _render_bank_exposure_cards(active_df: pd.DataFrame) -> None:
     st.markdown(_flatten_html(f'<div class="gr-bank-grid">{"".join(cards_html)}</div>'), unsafe_allow_html=True)
 
 
+def build_finished_letter_cards_html(finished_summary_df: pd.DataFrame) -> str:
+    """Render clean visual HTML cards for finished guarantee letters (remaining balance = 0 or near-zero)."""
+    if finished_summary_df is None or finished_summary_df.empty:
+        return ""
+
+    cards_html: list[str] = []
+    for _, row in finished_summary_df.iterrows():
+        letter_no = html.escape(str(row.get("رقم الخطاب") or "-"))
+        company = html.escape(str(row.get("اسم الشركة") or "-"))
+        project = html.escape(str(row.get("اسم المشروع") or "-"))
+        bank = html.escape(str(row.get("البنك المصدر") or "غير محدد"))
+        gtype = html.escape(str(row.get("نوع الضمان") or "cash cover"))
+        currency = html.escape(str(row.get("العملة") or "-"))
+
+        total_val_raw = pd.to_numeric(row.get("قيمة الخطاب"), errors="coerce")
+        ded_val_raw = pd.to_numeric(row.get("قيمة التخفيضات"), errors="coerce")
+        rem_val_raw = pd.to_numeric(row.get("المتبقي"), errors="coerce")
+
+        total_val = 0.0 if pd.isna(total_val_raw) else float(total_val_raw)
+        ded_val = 0.0 if pd.isna(ded_val_raw) else float(ded_val_raw)
+        remaining = 0.0 if pd.isna(rem_val_raw) else float(rem_val_raw)
+
+        if abs(remaining) < 0.01:
+            badge_text = "✅ مكتمل • المتبقي 0"
+            rem_text = "0.00"
+        else:
+            badge_text = "✅ مكتمل • متبقي ≈ 0"
+            rem_text = f"{remaining:,.2f} (≈ 0)"
+
+        raw_url = str(row.get("نسخة الضمان") or "").strip()
+        link_html = ""
+        if raw_url.lower().startswith(("http://", "https://")):
+            safe_url = html.escape(raw_url, quote=True)
+            link_html = f'<a class="gr-done-link" href="{safe_url}" target="_blank" rel="noopener noreferrer">🔗 فتح نسخة الضمان</a>'
+
+        cards_html.append(
+            f"""
+            <div class="gr-done-card">
+                <div class="gr-done-top">
+                    <div class="gr-done-title">خطاب #{letter_no}</div>
+                    <div class="gr-done-badge">{badge_text}</div>
+                </div>
+                <div>
+                    <div class="gr-done-company">🏢 {company}</div>
+                    <div class="gr-done-project">📁 {project}</div>
+                </div>
+                <div class="gr-done-tags">
+                    <span class="gr-done-tag">🏦 {bank}</span>
+                    <span class="gr-done-tag">{gtype}</span>
+                    <span class="gr-done-tag">{currency}</span>
+                </div>
+                <div class="gr-done-nums">
+                    <div class="gr-done-num-box">
+                        <div class="gr-done-num-label">قيمة الخطاب</div>
+                        <div class="gr-done-num-val">{total_val:,.2f}</div>
+                    </div>
+                    <div class="gr-done-num-box">
+                        <div class="gr-done-num-label">التخفيضات</div>
+                        <div class="gr-done-num-val">{ded_val:,.2f}</div>
+                    </div>
+                    <div class="gr-done-num-box is-zero">
+                        <div class="gr-done-num-label">المتبقي</div>
+                        <div class="gr-done-num-val">{rem_text}</div>
+                    </div>
+                </div>
+                <div class="gr-done-bar"></div>
+                {link_html}
+            </div>
+            """
+        )
+
+    return _flatten_html(f'<div class="gr-done-grid">{"".join(cards_html)}</div>')
+
+
+def _render_finished_cards_section(finished_df: pd.DataFrame) -> None:
+    if finished_df is None or finished_df.empty:
+        return
+    summary_df = build_letter_summary_dataframe(finished_df)
+    if summary_df.empty:
+        return
+
+    st.markdown(
+        f'<h3 class="hsec">✅ خطابات الضمان المنتهية (المتبقي = 0) — عرض سريع بالبطاقات ({len(summary_df)})</h3>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(build_finished_letter_cards_html(summary_df.head(6)), unsafe_allow_html=True)
+    if len(summary_df) > 6:
+        remaining_count = len(summary_df) - 6
+        with st.expander(f"عرض باقي الخطابات المنتهية ({remaining_count} خطاب إضافي)", expanded=False):
+            st.markdown(build_finished_letter_cards_html(summary_df.iloc[6:]), unsafe_allow_html=True)
+
+
 def _render_letters_explorer(classified: dict[str, pd.DataFrame]) -> None:
     st.markdown('<h3 class="hsec">📋 تفاصيل الخطابات حسب البنك ونوع الضمان</h3>', unsafe_allow_html=True)
 
@@ -1835,9 +2052,14 @@ def _render_letters_explorer(classified: dict[str, pd.DataFrame]) -> None:
             banks = sorted({str(b) for b in source_df["البنك المصدر"].dropna().unique()})
             bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key=f"gr_{selected_status}_bank")
         with c2:
+            view_options = (
+                ["بطاقات واضحة (الأوضح)", "ملخص لكل خطاب (جدول)", "تفاصيل الحركات (جدول)"]
+                if selected_status == "finished"
+                else ["ملخص لكل خطاب", "تفاصيل الحركات"]
+            )
             view_mode = st.selectbox(
                 "طريقة العرض",
-                options=["ملخص لكل خطاب", "تفاصيل الحركات"],
+                options=view_options,
                 key=f"gr_{selected_status}_view",
             )
         with c3:
@@ -1863,7 +2085,10 @@ def _render_letters_explorer(classified: dict[str, pd.DataFrame]) -> None:
             st.info("لا توجد خطابات مطابقة لنتيجة البحث.")
             return
 
-        if view_mode == "ملخص لكل خطاب":
+        if view_mode == "بطاقات واضحة (الأوضح)":
+            summary_df = build_letter_summary_dataframe(work)
+            st.markdown(build_finished_letter_cards_html(summary_df), unsafe_allow_html=True)
+        elif view_mode in ("ملخص لكل خطاب", "ملخص لكل خطاب (جدول)"):
             summary_df = build_letter_summary_dataframe(work)
             col_cfg = {"نسخة الضمان": st.column_config.LinkColumn(label="نسخة الضمان", display_text="🔗 فتح")}
             render_selectable_dataframe(
@@ -2029,6 +2254,7 @@ def render_guarantee_letters_report(
     classified = classify_guarantees(df_all_filtered, currency=currency)
     _render_currency_overview_cards(classified)
     _render_bank_exposure_cards(classified["active_letters"])
+    _render_finished_cards_section(classified["finished_letters"])
     _render_letters_explorer(classified)
 
     df_view_scope = (

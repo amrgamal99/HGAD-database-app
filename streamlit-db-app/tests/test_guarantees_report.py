@@ -22,6 +22,7 @@ from reports.guarantees import (
     build_checks_bank_summary,
     build_currency_type_summary,
     build_expiry_alerts,
+    build_finished_letter_cards_html,
     build_guarantee_checks_excel_bytes,
     build_guarantee_letters_excel_bytes,
     build_guarantees_excel_bytes,
@@ -297,6 +298,50 @@ class TestGuaranteesLogic(unittest.TestCase):
         self.assertFalse(chk_bank_sum.empty)
         self.assertAlmostEqual(float(chk_bank_sum["النسبة %"].sum()), 100.0, places=2)
 
+    def test_build_finished_letter_cards_html_renders_exact_and_near_zero(self) -> None:
+        finished_summary = pd.DataFrame(
+            [
+                {
+                    "اسم الشركة": "شركة ألف <test>",
+                    "اسم المشروع": "مشروع 1",
+                    "رقم الخطاب": "LG-ZERO-1",
+                    "البنك المصدر": "NBE",
+                    "نوع الضمان": "cash cover",
+                    "قيمة الخطاب": 500000.0,
+                    "قيمة التخفيضات": 500000.0,
+                    "المتبقي": 0.0,
+                    "نسبة التخفيض %": 100.0,
+                    "عدد الحركات": 2,
+                    "العملة": "EGP",
+                    "نسخة الضمان": "https://drive.google.com/file/d/xyz/view",
+                },
+                {
+                    "اسم الشركة": "شركة باء",
+                    "اسم المشروع": "مشروع 2",
+                    "رقم الخطاب": "LG-NEAR-2",
+                    "البنك المصدر": "The United Bank",
+                    "نوع الضمان": "تسهيلات",
+                    "قيمة الخطاب": 200000.0,
+                    "قيمة التخفيضات": 199997.0,
+                    "المتبقي": 3.0,
+                    "نسبة التخفيض %": 100.0,
+                    "عدد الحركات": 1,
+                    "العملة": "USD",
+                    "نسخة الضمان": "javascript:alert(1)",
+                },
+            ]
+        )
+        cards_html = build_finished_letter_cards_html(finished_summary)
+        self.assertIn("gr-done-card", cards_html)
+        self.assertIn("المتبقي 0", cards_html)
+        self.assertIn("متبقي ≈ 0", cards_html)
+        self.assertIn("NBE", cards_html)
+        self.assertIn("The United Bank", cards_html)
+        self.assertIn("شركة ألف &lt;test&gt;", cards_html)
+        self.assertIn('href="https://drive.google.com/file/d/xyz/view"', cards_html)
+        self.assertNotIn("javascript:alert", cards_html)
+        self.assertEqual(build_finished_letter_cards_html(pd.DataFrame()), "")
+
 
 def _guarantees_apptest_harness(mode: str = "letters") -> None:
     from datetime import date
@@ -339,7 +384,22 @@ def _guarantees_apptest_harness(mode: str = "letters") -> None:
                             "عملة خطاب الضمان": "EGP",
                             "رابط نسخة الضمان": "https://drive.google.com/file/d/abc/view",
                             "نوع الضمان": "cash cover",
-                        }
+                        },
+                        {
+                            "guaranteeid": 11,
+                            "companyid": 1,
+                            "contractid": 100,
+                            "رقم خطاب الضمان": "LG-DONE-0",
+                            "البنك المصدر": "NBE",
+                            "تاريخ إصدار الضمان": "2025-05-01",
+                            "تاريخ انتهاء الضمان": "2026-12-30",
+                            "قيمة خطاب الضمان الحالية": 300000.0,
+                            "قيمه ما تم تخفيضه في خطاب ضمان": 300000.0,
+                            "الغرض من اصدار خطاب ضمان": "دفعة مقدمة",
+                            "عملة خطاب الضمان": "EGP",
+                            "رابط نسخة الضمان": "https://drive.google.com/file/d/done0/view",
+                            "نوع الضمان": "cash cover",
+                        },
                     ]
                 )
             if name == "company":
@@ -365,6 +425,8 @@ class TestGuaranteesReportAppTest(unittest.TestCase):
         self.assertEqual(len(at.tabs), 0)
         rendered_md = " ".join(m.value for m in at.markdown)
         self.assertNotIn("رادار انتهاء الصلاحية", rendered_md)
+        self.assertIn("gr-done-card", rendered_md)
+        self.assertIn("LG-DONE-0", rendered_md)
         select_labels = [sb.label for sb in at.selectbox]
         self.assertNotIn("العملة", select_labels)
 
