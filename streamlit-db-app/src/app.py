@@ -84,8 +84,10 @@ from reports.checks import (
     render_checks_report,
 )
 import reports.guarantees as _guarantees_mod
-if not hasattr(_guarantees_mod, "render_guarantee_letters_report") or not hasattr(
-    _guarantees_mod, "render_guarantee_checks_report"
+if (
+    not hasattr(_guarantees_mod, "render_guarantee_letters_report")
+    or not hasattr(_guarantees_mod, "render_guarantee_checks_report")
+    or not hasattr(_guarantees_mod, "build_currency_type_summary")
 ):
     _guarantees_mod = importlib.reload(_guarantees_mod)
 GUARANTEE_DEFAULT_START_DATE = _guarantees_mod.DEFAULT_START_DATE
@@ -1511,7 +1513,6 @@ def main() -> None:
     sidebar_check_date_field = CHECK_DATE
     sidebar_check_number_prefix = None
     sidebar_check_purpose = None
-    guarantees_currency = "EGP"
 
     with st.container(border=True):
         app_mode = create_primary_category_selector()
@@ -1626,30 +1627,6 @@ def main() -> None:
                             format_func=lambda purpose: purpose if purpose is not None else "الكل",
                             key="checks_search_purpose",
                         )
-            elif report_key == "guarantee_letters":
-                st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
-                fc1, fc2, fc3 = st.columns([1, 1, 1], gap="small")
-                with fc1:
-                    sidebar_date_from = st.date_input(
-                        "من تاريخ",
-                        value=GUARANTEE_DEFAULT_START_DATE,
-                        key="guarantee_letters_from",
-                        format="DD/MM/YYYY",
-                    )
-                with fc2:
-                    sidebar_date_to = st.date_input(
-                        "إلى تاريخ",
-                        value=GUARANTEE_DEFAULT_END_DATE,
-                        key="guarantee_letters_to",
-                        format="DD/MM/YYYY",
-                    )
-                with fc3:
-                    guarantees_currency = st.selectbox(
-                        "العملة",
-                        options=["EGP", "USD", "الكل"],
-                        index=0,
-                        key="guarantees_currency",
-                    )
             elif report_key == "guarantee_checks":
                 st.markdown('<div class="panel-divider"></div>', unsafe_allow_html=True)
                 fc1, fc2 = st.columns(2, gap="small")
@@ -1701,12 +1678,7 @@ def main() -> None:
             )
             return
         if report_key == "guarantee_letters":
-            render_guarantee_letters_report(
-                conn,
-                date_from=sidebar_date_from,
-                date_to=sidebar_date_to,
-                currency=None if guarantees_currency == "الكل" else guarantees_currency,
-            )
+            render_guarantee_letters_report(conn)
             return
         if report_key == "guarantee_checks":
             render_guarantee_checks_report(

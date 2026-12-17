@@ -511,22 +511,19 @@ def split_by_letter_remainder(
     sub_df: pd.DataFrame,
     tolerance: float = ZERO_TOLERANCE,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Split letters into active vs finished based on total value minus deductions."""
+    """Split letters strictly by remaining balance (finished when |value - deductions| <= tolerance)."""
     if sub_df is None or sub_df.empty:
         return pd.DataFrame(columns=sub_df.columns if sub_df is not None else []), pd.DataFrame(
             columns=sub_df.columns if sub_df is not None else []
         )
 
     finished_letters: list[Any] = []
-    active_letters: list[Any] = []
     for letter, grp in sub_df.groupby("رقم خطاب الضمان", sort=False, dropna=False):
         total_val = grp["قيمة خطاب الضمان الحالية"].sum()
         total_ded = grp["قيمه ما تم تخفيضه في خطاب ضمان"].sum()
         remainder = total_val - total_ded
-        if pd.notna(letter) and total_val > 0 and total_ded > 0 and abs(remainder) <= tolerance:
+        if pd.notna(letter) and abs(remainder) <= tolerance:
             finished_letters.append(letter)
-        else:
-            active_letters.append(letter)
 
     is_finished_mask = sub_df["رقم خطاب الضمان"].isin(finished_letters)
     return sub_df.loc[~is_finished_mask].copy(), sub_df.loc[is_finished_mask].copy()
@@ -588,7 +585,7 @@ def classify_guarantees(
 
 
 def build_bank_summary(active_df: pd.DataFrame) -> pd.DataFrame:
-    """Aggregate active letters per issuing bank and currency."""
+    """Aggregate active letters per issuing bank and currency with Cash Cover / تسهيلات counts."""
     cols = [
         "البنك المصدر",
         "العملة",
@@ -599,6 +596,8 @@ def build_bank_summary(active_df: pd.DataFrame) -> pd.DataFrame:
         "نسبة التخفيض",
         "Cash Cover",
         "تسهيلات",
+        "عدد Cash Cover",
+        "عدد تسهيلات",
     ]
     if active_df is None or active_df.empty:
         return pd.DataFrame(columns=cols)
@@ -613,8 +612,12 @@ def build_bank_summary(active_df: pd.DataFrame) -> pd.DataFrame:
         total_ded = float(grp["قيمه ما تم تخفيضه في خطاب ضمان"].sum())
         remaining = float(grp["المتبقي"].sum())
         pct = (total_ded / total_val * 100.0) if total_val > 0 else 0.0
-        cash_cover_rem = float(grp.loc[grp["نوع الضمان"] == "cash cover", "المتبقي"].sum())
-        facility_rem = float(grp.loc[grp["نوع الضمان"] == "تسهيلات", "المتبقي"].sum())
+        cash_grp = grp[grp["نوع الضمان"] == "cash cover"]
+        fac_grp = grp[grp["نوع الضمان"] == "تسهيلات"]
+        cash_cover_rem = float(cash_grp["المتبقي"].sum())
+        facility_rem = float(fac_grp["المتبقي"].sum())
+        cash_count = int(cash_grp["رقم خطاب الضمان"].dropna().nunique() or len(cash_grp))
+        fac_count = int(fac_grp["رقم خطاب الضمان"].dropna().nunique() or len(fac_grp))
         letter_count = int(grp["رقم خطاب الضمان"].dropna().nunique() or len(grp))
         rows.append(
             {
@@ -627,11 +630,73 @@ def build_bank_summary(active_df: pd.DataFrame) -> pd.DataFrame:
                 "نسبة التخفيض": pct,
                 "Cash Cover": cash_cover_rem,
                 "تسهيلات": facility_rem,
+                "عدد Cash Cover": cash_count,
+                "عدد تسهيلات": fac_count,
             }
         )
 
     out = pd.DataFrame(rows, columns=cols)
     return out.sort_values("صافي المتبقي", ascending=False).reset_index(drop=True)
+
+
+def build_currency_type_summary(classified: dict[str, pd.DataFrame]) -> list[dict[str, Any]]:
+    """Build per-currency (EGP, USD, ...) rollups comparing Cash Cover vs تسهيلات without mixing currencies."""
+    active_df = classified.get("active_letters", pd.DataFrame())
+    init_df = classified.get("init_final", pd.DataFrame())
+    finished_df = classified.get("finished_letters", pd.DataFrame())
+
+    present: set[str] = set()
+    for frame in (active_df, init_df, finished_df):
+        if frame is not None and not frame.empty and "عملة خطاب الضمان" in frame.columns:
+            for c in frame["عملة خطاب الضمان"].dropna().unique():
+                s = str(c).strip()
+                if s:
+                    present.add(s)
+
+    order_priority = {"EGP": 0, "USD": 1}
+    ordered_currencies = sorted(present, key=lambda c: (order_priority.get(c, 99), c))
+
+    summaries: list[dict[str, Any]] = []
+    for cur in ordered_currencies:
+        act = active_df[active_df["عملة خطاب الضمان"] == cur] if not active_df.empty else pd.DataFrame()
+        ini = init_df[init_df["عملة خطاب الضمان"] == cur] if not init_df.empty else pd.DataFrame()
+        fin = finished_df[finished_df["عملة خطاب الضمان"] == cur] if not finished_df.empty else pd.DataFrame()
+
+        active_val = float(act["قيمة خطاب الضمان الحالية"].sum()) if not act.empty else 0.0
+        active_ded = float(act["قيمه ما تم تخفيضه في خطاب ضمان"].sum()) if not act.empty else 0.0
+        active_rem = float(act["المتبقي"].sum()) if not act.empty else 0.0
+        ded_pct = (active_ded / active_val * 100.0) if active_val > 0 else 0.0
+        active_count = int(act["رقم خطاب الضمان"].dropna().nunique() or len(act)) if not act.empty else 0
+
+        cash_grp = act[act["نوع الضمان"] == "cash cover"] if not act.empty else pd.DataFrame()
+        fac_grp = act[act["نوع الضمان"] == "تسهيلات"] if not act.empty else pd.DataFrame()
+        cash_rem = float(cash_grp["المتبقي"].sum()) if not cash_grp.empty else 0.0
+        fac_rem = float(fac_grp["المتبقي"].sum()) if not fac_grp.empty else 0.0
+        cash_cnt = int(cash_grp["رقم خطاب الضمان"].dropna().nunique() or len(cash_grp)) if not cash_grp.empty else 0
+        fac_cnt = int(fac_grp["رقم خطاب الضمان"].dropna().nunique() or len(fac_grp)) if not fac_grp.empty else 0
+
+        init_total = float(ini["قيمة خطاب الضمان الحالية"].sum()) if not ini.empty else 0.0
+        init_count = len(ini)
+        finished_count = int(fin["رقم خطاب الضمان"].dropna().nunique() or len(fin)) if not fin.empty else 0
+
+        summaries.append(
+            {
+                "currency": cur,
+                "active_count": active_count,
+                "active_value": active_val,
+                "active_deduction": active_ded,
+                "active_remaining": active_rem,
+                "deduction_pct": ded_pct,
+                "cash_cover_remaining": cash_rem,
+                "cash_cover_count": cash_cnt,
+                "facilities_remaining": fac_rem,
+                "facilities_count": fac_cnt,
+                "init_final_total": init_total,
+                "init_final_count": init_count,
+                "finished_count": finished_count,
+            }
+        )
+    return summaries
 
 
 def build_expiry_alerts(
@@ -1227,15 +1292,13 @@ def build_guarantees_excel_bytes(df: pd.DataFrame) -> bytes:
 
 
 def build_letter_summary_dataframe(letters_df: pd.DataFrame) -> pd.DataFrame:
-    """Roll up multi-row guarantee letters into one clear summary row per letter."""
+    """Roll up multi-row guarantee letters into one clean summary row per letter (without date clutter)."""
     cols = [
         "اسم الشركة",
         "اسم المشروع",
         "رقم الخطاب",
         "البنك المصدر",
         "نوع الضمان",
-        "تاريخ الإصدار",
-        "تاريخ الانتهاء",
         "قيمة الخطاب",
         "قيمة التخفيضات",
         "المتبقي",
@@ -1275,11 +1338,6 @@ def build_letter_summary_dataframe(letters_df: pd.DataFrame) -> pd.DataFrame:
         raw_gtype = _first_valid_str(grp["نوع الضمان"], fallback="cash cover")
         gtype_label = GTYPE_ABBR.get(raw_gtype, raw_gtype)
 
-        issue_dt = pd.to_datetime(grp["تاريخ إصدار الضمان"], errors="coerce").dropna()
-        exp_dt = pd.to_datetime(grp["تاريخ انتهاء الضمان"], errors="coerce").dropna()
-        issue_str = issue_dt.min().strftime("%Y-%m-%d") if not issue_dt.empty else ""
-        exp_str = exp_dt.max().strftime("%Y-%m-%d") if not exp_dt.empty else ""
-
         total_val = float(grp["قيمة خطاب الضمان الحالية"].sum())
         total_ded = float(grp["قيمه ما تم تخفيضه في خطاب ضمان"].sum())
         remaining = total_val - total_ded
@@ -1292,8 +1350,6 @@ def build_letter_summary_dataframe(letters_df: pd.DataFrame) -> pd.DataFrame:
                 "رقم الخطاب": letter_no,
                 "البنك المصدر": bank,
                 "نوع الضمان": gtype_label,
-                "تاريخ الإصدار": issue_str,
-                "تاريخ الانتهاء": exp_str,
                 "قيمة الخطاب": total_val,
                 "قيمة التخفيضات": total_ded,
                 "المتبقي": remaining,
@@ -1470,14 +1526,100 @@ def _inject_guarantees_css() -> None:
             }
             .gr-split-bar {
                 display: flex;
-                height: 12px;
+                height: 10px;
                 border-radius: 999px;
                 overflow: hidden;
                 background: rgba(148, 163, 184, 0.15);
                 margin: 8px 0;
             }
             .gr-split-cash { background: #2563eb; }
-            .gr-split-fac { background: #60a5fa; }
+            .gr-split-fac { background: #38bdf8; }
+            .gr-cur-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+                gap: 14px;
+                margin: 10px 0 16px 0;
+                direction: rtl;
+            }
+            .gr-cur-card {
+                background: linear-gradient(150deg, #0f1c36 0%, #0a1222 100%);
+                border: 1px solid rgba(59, 130, 246, 0.42);
+                border-radius: 16px;
+                padding: 16px 18px;
+                text-align: right;
+                box-shadow: 0 8px 24px rgba(2, 6, 23, 0.34);
+            }
+            .gr-cur-head {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
+                margin-bottom: 6px;
+            }
+            .gr-cur-title {
+                color: #93c5fd;
+                font-size: 13px;
+                font-weight: 800;
+            }
+            .gr-cur-main {
+                color: #ffffff;
+                font-size: clamp(22px, 2.8vw, 30px);
+                font-weight: 900;
+                font-variant-numeric: tabular-nums;
+                direction: ltr;
+                unicode-bidi: isolate;
+                text-align: left;
+                margin-bottom: 10px;
+                overflow-wrap: anywhere;
+            }
+            .gr-type-pair {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 8px;
+                margin-bottom: 10px;
+            }
+            .gr-type-box {
+                background: rgba(15, 26, 48, 0.85);
+                border: 1px solid rgba(59, 130, 246, 0.22);
+                border-radius: 10px;
+                padding: 8px 10px;
+            }
+            .gr-type-box.is-cash { border-inline-start: 3px solid #2563eb; }
+            .gr-type-box.is-fac { border-inline-start: 3px solid #38bdf8; }
+            .gr-type-name {
+                color: #93c5fd;
+                font-size: 11.5px;
+                font-weight: 800;
+                margin-bottom: 3px;
+            }
+            .gr-type-val {
+                color: #f8fafc;
+                font-size: 14.5px;
+                font-weight: 800;
+                font-variant-numeric: tabular-nums;
+                direction: ltr;
+                unicode-bidi: isolate;
+                text-align: left;
+                overflow-wrap: anywhere;
+            }
+            .gr-type-cnt {
+                color: #9fb2d9;
+                font-size: 11px;
+                font-weight: 600;
+                margin-top: 2px;
+            }
+            .gr-cur-footer {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                gap: 6px;
+                color: #cbd5e1;
+                font-size: 12px;
+                font-weight: 600;
+                border-top: 1px solid rgba(96, 165, 250, 0.16);
+                padding-top: 8px;
+                margin-top: 4px;
+            }
             @media (max-width: 640px) {
                 .gr-kpi-grid {
                     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -1488,6 +1630,12 @@ def _inject_guarantees_css() -> None:
                 }
                 .gr-kpi-value {
                     font-size: 16px !important;
+                }
+                .gr-cur-card {
+                    padding: 12px 13px !important;
+                }
+                .gr-type-val {
+                    font-size: 13px !important;
                 }
             }
             </style>
@@ -1528,40 +1676,91 @@ def _format_table_for_display(df: pd.DataFrame, columns: list[str], rename_map: 
     return out, col_cfg
 
 
-def _render_letters_kpi_grid(classified: dict[str, pd.DataFrame], currency: Optional[str]) -> None:
-    active_df = classified["active_letters"]
-    finished_df = classified["finished_letters"]
-    init_df = classified["init_final"]
+def _segmented_filter(
+    label: str,
+    options: list[str],
+    *,
+    key: str,
+    format_func=None,
+) -> str:
+    last_key = f"{key}__last"
+    last_val = st.session_state.get(last_key)
+    if last_val not in options:
+        last_val = options[0]
+    if hasattr(st, "segmented_control"):
+        kwargs: dict[str, Any] = {
+            "options": options,
+            "selection_mode": "single",
+            "default": last_val,
+            "key": key,
+        }
+        if format_func is not None:
+            kwargs["format_func"] = format_func
+        selected = st.segmented_control(label, **kwargs)
+    else:
+        idx = options.index(last_val)
+        kwargs = {
+            "options": options,
+            "index": idx,
+            "horizontal": True,
+            "key": key,
+        }
+        if format_func is not None:
+            kwargs["format_func"] = format_func
+        selected = st.radio(label, **kwargs)
+    resolved = selected if selected in options else last_val
+    st.session_state[last_key] = resolved
+    return resolved
 
-    unit = currency or ""
-    active_total = float(active_df["قيمة خطاب الضمان الحالية"].sum()) if not active_df.empty else 0.0
-    active_ded = float(active_df["قيمه ما تم تخفيضه في خطاب ضمان"].sum()) if not active_df.empty else 0.0
-    active_rem = float(active_df["المتبقي"].sum()) if not active_df.empty else 0.0
-    ded_pct = (active_ded / active_total * 100.0) if active_total > 0 else 0.0
-    active_count = int(active_df["رقم خطاب الضمان"].dropna().nunique()) if not active_df.empty else 0
 
-    init_total = float(init_df["قيمة خطاب الضمان الحالية"].sum()) if not init_df.empty else 0.0
-    fin_count = int(finished_df["رقم خطاب الضمان"].dropna().nunique()) if not finished_df.empty else 0
+def _render_currency_overview_cards(classified: dict[str, pd.DataFrame]) -> None:
+    summaries = build_currency_type_summary(classified)
+    if not summaries:
+        st.info("لا توجد بيانات لخطابات الضمان.")
+        return
 
-    cards = [
-        ("إجمالي الخطابات السارية", _fmt_money(active_total, unit), f"{active_count:,} خطاب ساري", False),
-        ("إجمالي التخفيضات", _fmt_money(active_ded, unit), f"نسبة التخفيض: {ded_pct:.1f}%", False),
-        ("صافي الالتزام القائم (المتبقي)", _fmt_money(active_rem, unit), "الرصيد المفتوح حاليًا", True),
-        ("تأمين ابتدائي ونهائي", _fmt_money(init_total, unit), f"{len(init_df):,} تأمين • {fin_count:,} خطاب منتهي", False),
-    ]
+    cards_html = []
+    for item in summaries:
+        cur = item["currency"]
+        cash_rem = item["cash_cover_remaining"]
+        fac_rem = item["facilities_remaining"]
+        both = cash_rem + fac_rem
+        cash_pct = (cash_rem / both * 100.0) if both > 0 else 50.0
+        fac_pct = 100.0 - cash_pct
 
-    cards_html = "".join(
-        f'<div class="gr-kpi-card{" is-primary" if is_pri else ""}">'
-        f'<div class="gr-kpi-label">{html.escape(label)}</div>'
-        f'<div class="gr-kpi-value">{html.escape(val)}</div>'
-        f'<div class="gr-kpi-sub">{html.escape(sub)}</div>'
-        f"</div>"
-        for label, val, sub, is_pri in cards
-    )
-    st.markdown(_flatten_html(f'<div class="gr-kpi-grid">{cards_html}</div>'), unsafe_allow_html=True)
+        cards_html.append(
+            f'<div class="gr-cur-card">'
+            f'<div class="gr-cur-head">'
+            f'<span class="gr-cur-title">صافي الالتزام القائم ({html.escape(cur)})</span>'
+            f'<span class="gr-pill">{html.escape(cur)} • {item["active_count"]:,} خطاب ساري</span>'
+            f"</div>"
+            f'<div class="gr-cur-main">{item["active_remaining"]:,.2f} {html.escape(cur)}</div>'
+            f'<div class="gr-type-pair">'
+            f'<div class="gr-type-box is-cash">'
+            f'<div class="gr-type-name">Cash Cover ({cash_pct:.0f}%)</div>'
+            f'<div class="gr-type-val">{cash_rem:,.2f}</div>'
+            f'<div class="gr-type-cnt">{item["cash_cover_count"]:,} خطاب</div>'
+            f"</div>"
+            f'<div class="gr-type-box is-fac">'
+            f'<div class="gr-type-name">تسهيلات ({fac_pct:.0f}%)</div>'
+            f'<div class="gr-type-val">{fac_rem:,.2f}</div>'
+            f'<div class="gr-type-cnt">{item["facilities_count"]:,} خطاب</div>'
+            f"</div>"
+            f"</div>"
+            f'<div class="gr-split-bar">'
+            f'<div class="gr-split-cash" style="width:{cash_pct:.1f}%"></div>'
+            f'<div class="gr-split-fac" style="width:{fac_pct:.1f}%"></div>'
+            f"</div>"
+            f'<div class="gr-cur-footer">'
+            f'<span>القيمة الأصلية: {item["active_value"]:,.0f}</span>'
+            f'<span>تخفيض: {item["deduction_pct"]:.1f}%</span>'
+            f'<span>تأمين ابتدائي/نهائي: {item["init_final_total"]:,.0f} ({item["init_final_count"]})</span>'
+            f'<span>منتهية (≈ 0): {item["finished_count"]}</span>'
+            f"</div>"
+            f"</div>"
+        )
 
-    if currency is None:
-        st.caption("ملاحظة: عند اختيار «الكل» في العملة، يتم تجميع الأرقام عبر العملات؛ اختر EGP أو USD من الأعلى لقراءة دقيقة لكل عملة.")
+    st.markdown(_flatten_html(f'<div class="gr-cur-grid">{"".join(cards_html)}</div>'), unsafe_allow_html=True)
 
 
 def _render_bank_exposure_cards(active_df: pd.DataFrame) -> None:
@@ -1569,220 +1768,177 @@ def _render_bank_exposure_cards(active_df: pd.DataFrame) -> None:
     if bank_summary.empty:
         return
 
+    st.markdown('<h3 class="hsec">🏦 توزيع خطابات الضمان على البنوك</h3>', unsafe_allow_html=True)
     cards_html = []
     for _, row in bank_summary.iterrows():
         pct = min(max(float(row["نسبة التخفيض"]), 0.0), 100.0)
+        cur = str(row["العملة"])
         cards_html.append(
             f'<div class="gr-bank-card">'
             f'<div class="gr-bank-top">'
             f'<span class="gr-bank-name">{html.escape(str(row["البنك المصدر"]))}</span>'
-            f'<span class="gr-pill">{html.escape(str(row["العملة"]))} • {int(row["عدد الخطابات"]):,} خطاب</span>'
+            f'<span class="gr-pill">{html.escape(cur)} • {int(row["عدد الخطابات"]):,} خطاب</span>'
             f"</div>"
-            f'<div class="gr-bank-rem">{float(row["صافي المتبقي"]):,.2f}</div>'
+            f'<div class="gr-bank-rem">{float(row["صافي المتبقي"]):,.2f} {html.escape(cur)}</div>'
+            f'<div class="gr-type-pair">'
+            f'<div class="gr-type-box is-cash">'
+            f'<div class="gr-type-name">Cash Cover</div>'
+            f'<div class="gr-type-val">{float(row["Cash Cover"]):,.0f}</div>'
+            f'<div class="gr-type-cnt">{int(row["عدد Cash Cover"]):,} خطاب</div>'
+            f"</div>"
+            f'<div class="gr-type-box is-fac">'
+            f'<div class="gr-type-name">تسهيلات</div>'
+            f'<div class="gr-type-val">{float(row["تسهيلات"]):,.0f}</div>'
+            f'<div class="gr-type-cnt">{int(row["عدد تسهيلات"]):,} خطاب</div>'
+            f"</div>"
+            f"</div>"
             f'<div class="gr-progress-track"><div class="gr-progress-fill" style="width:{pct:.1f}%"></div></div>'
             f'<div class="gr-bank-meta">'
             f'<span>تخفيض: {pct:.1f}%</span>'
-            f'<span>Cash Cover: {float(row["Cash Cover"]):,.0f} | تسهيلات: {float(row["تسهيلات"]):,.0f}</span>'
+            f'<span>إجمالي القيمة: {float(row["إجمالي القيمة"]):,.0f}</span>'
             f"</div>"
             f"</div>"
         )
     st.markdown(_flatten_html(f'<div class="gr-bank-grid">{"".join(cards_html)}</div>'), unsafe_allow_html=True)
 
-    cash_total = float(active_df.loc[active_df["نوع الضمان"] == "cash cover", "المتبقي"].sum())
-    fac_total = float(active_df.loc[active_df["نوع الضمان"] == "تسهيلات", "المتبقي"].sum())
-    both = cash_total + fac_total
-    cash_pct = (cash_total / both * 100.0) if both > 0 else 50.0
-    fac_pct = 100.0 - cash_pct
-    st.markdown(
-        _flatten_html(
-            f"""
-            <div class="gr-bank-card" style="margin-bottom:12px;">
-                <div class="gr-bank-top">
-                    <span class="gr-bank-name">نسبة Cash Cover مقابل التسهيلات (من صافي المتبقي)</span>
-                    <span class="gr-pill">Cash Cover {cash_pct:.1f}% • تسهيلات {fac_pct:.1f}%</span>
-                </div>
-                <div class="gr-split-bar">
-                    <div class="gr-split-cash" style="width:{cash_pct:.1f}%"></div>
-                    <div class="gr-split-fac" style="width:{fac_pct:.1f}%"></div>
-                </div>
-                <div class="gr-bank-meta">
-                    <span>Cash Cover: {cash_total:,.2f}</span>
-                    <span>تسهيلات: {fac_total:,.2f}</span>
-                </div>
-            </div>
-            """
-        ),
-        unsafe_allow_html=True,
+
+def _render_letters_explorer(classified: dict[str, pd.DataFrame]) -> None:
+    st.markdown('<h3 class="hsec">📋 تفاصيل الخطابات حسب البنك ونوع الضمان</h3>', unsafe_allow_html=True)
+
+    status_labels = {
+        "active": "📜 السارية (متبقي > 0)",
+        "init_final": "🛡️ تأمين ابتدائي ونهائي",
+        "finished": "✅ المنتهية (متبقي ≈ 0)",
+    }
+    selected_status = _segmented_filter(
+        "حالة الخطابات",
+        list(status_labels.keys()),
+        key="gr_status_pill",
+        format_func=lambda k: status_labels[k],
     )
 
+    if selected_status in ("active", "finished"):
+        source_df = classified["active_letters"] if selected_status == "active" else classified["finished_letters"]
+        if source_df.empty:
+            msg = "لا توجد خطابات سارية حاليًا." if selected_status == "active" else "لا توجد خطابات منتهية (متبقي ≈ 0)."
+            st.info(msg)
+            return
 
-def _render_active_letters_tab(active_df: pd.DataFrame) -> None:
-    if active_df.empty:
-        st.info("لا توجد خطابات ضمان سارية ضمن الفلاتر المحددة.")
-        return
-
-    _render_bank_exposure_cards(active_df)
-
-    c1, c2, c3, c4 = st.columns([1.15, 0.95, 1, 1.3], gap="small")
-    with c1:
-        view_mode = st.selectbox(
-            "طريقة العرض",
-            options=["ملخص لكل خطاب (الأوضح)", "تفاصيل كل الحركات"],
-            key="gr_active_view_mode",
-        )
-    with c2:
-        gtype_choice = st.selectbox(
+        gtype_choice = _segmented_filter(
             "نوع الضمان",
-            options=["الكل", "Cash Cover", "تسهيلات"],
-            key="gr_active_gtype",
+            ["الكل", "Cash Cover", "تسهيلات"],
+            key=f"gr_{selected_status}_gtype_pill",
         )
-    with c3:
-        banks = sorted({str(b) for b in active_df["البنك المصدر"].dropna().unique()})
-        bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_active_bank")
-    with c4:
-        search_q = st.text_input("بحث (الشركة / المشروع / رقم الخطاب)", key="gr_active_search")
 
-    work = active_df.copy()
-    if gtype_choice == "Cash Cover":
-        work = work[work["نوع الضمان"] == "cash cover"]
-    elif gtype_choice == "تسهيلات":
-        work = work[work["نوع الضمان"] == "تسهيلات"]
-    if bank_choice != "الكل":
-        work = work[work["البنك المصدر"] == bank_choice]
-    if search_q and search_q.strip():
-        q = search_q.strip()
-        mask = (
-            work["companyname"].astype(str).str.contains(q, case=False, na=False, regex=False)
-            | work["اسم المشروع"].astype(str).str.contains(q, case=False, na=False, regex=False)
-            | work["رقم خطاب الضمان"].astype(str).str.contains(q, case=False, na=False, regex=False)
-        )
-        work = work[mask]
+        c1, c2, c3 = st.columns([1.1, 1.1, 1.4], gap="small")
+        with c1:
+            banks = sorted({str(b) for b in source_df["البنك المصدر"].dropna().unique()})
+            bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key=f"gr_{selected_status}_bank")
+        with c2:
+            view_mode = st.selectbox(
+                "طريقة العرض",
+                options=["ملخص لكل خطاب", "تفاصيل الحركات"],
+                key=f"gr_{selected_status}_view",
+            )
+        with c3:
+            search_q = st.text_input("بحث سريع (الشركة / المشروع / رقم الخطاب)", key=f"gr_{selected_status}_search")
 
-    if work.empty:
-        st.info("لا توجد خطابات مطابقة لنتيجة البحث.")
-        return
+        work = source_df.copy()
+        if gtype_choice == "Cash Cover":
+            work = work[work["نوع الضمان"] == "cash cover"]
+        elif gtype_choice == "تسهيلات":
+            work = work[work["نوع الضمان"] == "تسهيلات"]
+        if bank_choice != "الكل":
+            work = work[work["البنك المصدر"] == bank_choice]
+        if search_q and search_q.strip():
+            q = search_q.strip()
+            mask = (
+                work["companyname"].astype(str).str.contains(q, case=False, na=False, regex=False)
+                | work["اسم المشروع"].astype(str).str.contains(q, case=False, na=False, regex=False)
+                | work["رقم خطاب الضمان"].astype(str).str.contains(q, case=False, na=False, regex=False)
+            )
+            work = work[mask]
 
-    if view_mode == "ملخص لكل خطاب (الأوضح)":
-        summary_df = build_letter_summary_dataframe(work)
-        col_cfg = {"نسخة الضمان": st.column_config.LinkColumn(label="نسخة الضمان", display_text="🔗 فتح")}
-        render_selectable_dataframe(summary_df, key="gr_active_letters_summary_tbl", column_config=col_cfg, hide_index=True)
+        if work.empty:
+            st.info("لا توجد خطابات مطابقة لنتيجة البحث.")
+            return
+
+        if view_mode == "ملخص لكل خطاب":
+            summary_df = build_letter_summary_dataframe(work)
+            col_cfg = {"نسخة الضمان": st.column_config.LinkColumn(label="نسخة الضمان", display_text="🔗 فتح")}
+            render_selectable_dataframe(
+                summary_df,
+                key=f"gr_{selected_status}_summary_tbl",
+                column_config=col_cfg,
+                hide_index=True,
+            )
+        else:
+            work["الجهه المسند اليها"] = work["اسم المشروع"].fillna(work["companyname"]).fillna("-")
+            detail_cols = [
+                "companyname",
+                "الجهه المسند اليها",
+                "رقم خطاب الضمان",
+                "البنك المصدر",
+                "نوع الضمان",
+                "قيمة خطاب الضمان الحالية",
+                "قيمه ما تم تخفيضه في خطاب ضمان",
+                "المتبقي",
+                "الغرض من اصدار خطاب ضمان",
+                "عملة خطاب الضمان",
+                "رابط نسخة الضمان",
+            ]
+            rename_map = {**HEADERS_S2, "نوع الضمان": "نوع الضمان"}
+            disp, col_cfg = _format_table_for_display(work, detail_cols, rename_map)
+            render_selectable_dataframe(
+                disp,
+                key=f"gr_{selected_status}_detail_tbl",
+                column_config=col_cfg,
+                hide_index=True,
+            )
     else:
-        work["الجهه المسند اليها"] = work["اسم المشروع"].fillna(work["companyname"]).fillna("-")
-        cols = [
+        init_df = classified["init_final"]
+        if init_df.empty:
+            st.info("لا توجد خطابات تأمين ابتدائي أو نهائي.")
+            return
+
+        c1, c2, c3 = st.columns([1.1, 1.1, 1.4], gap="small")
+        with c1:
+            banks = sorted({str(b) for b in init_df["البنك المصدر"].dropna().unique()})
+            bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_init_bank")
+        with c2:
+            purpose_choice = st.selectbox("الغرض", options=["الكل", *PURPOSES_INIT_FINAL], key="gr_init_purpose")
+        with c3:
+            search_q = st.text_input("بحث سريع (الشركة / المشروع / رقم الخطاب)", key="gr_init_search")
+
+        work = init_df.copy()
+        if bank_choice != "الكل":
+            work = work[work["البنك المصدر"] == bank_choice]
+        if purpose_choice != "الكل":
+            work = work[work["الغرض من اصدار خطاب ضمان"].astype(str).str.strip() == purpose_choice]
+        if search_q and search_q.strip():
+            q = search_q.strip()
+            work = work[
+                work["companyname"].astype(str).str.contains(q, case=False, na=False, regex=False)
+                | work["اسم المشروع"].astype(str).str.contains(q, case=False, na=False, regex=False)
+                | work["رقم خطاب الضمان"].astype(str).str.contains(q, case=False, na=False, regex=False)
+            ]
+
+        if work.empty:
+            st.info("لا توجد خطابات تأمين مطابقة.")
+            return
+
+        init_cols = [
             "companyname",
-            "الجهه المسند اليها",
+            "اسم المشروع",
             "رقم خطاب الضمان",
             "البنك المصدر",
-            "نوع الضمان",
-            "تاريخ إصدار الضمان",
-            "تاريخ انتهاء الضمان",
             "قيمة خطاب الضمان الحالية",
-            "قيمه ما تم تخفيضه في خطاب ضمان",
-            "المتبقي",
+            "الغرض من اصدار خطاب ضمان",
             "عملة خطاب الضمان",
             "رابط نسخة الضمان",
         ]
-        rename_map = {**HEADERS_S2, "نوع الضمان": "نوع الضمان"}
-        disp, col_cfg = _format_table_for_display(work, cols, rename_map)
-        render_selectable_dataframe(disp, key="gr_active_letters_tbl", column_config=col_cfg, hide_index=True)
-
-
-def _render_init_final_tab(init_df: pd.DataFrame) -> None:
-    if init_df.empty:
-        st.info("لا توجد خطابات تأمين ابتدائي أو نهائي ضمن الفلاتر المحددة.")
-        return
-
-    c1, c2, c3 = st.columns([1, 1, 1.3], gap="small")
-    with c1:
-        purpose_choice = st.selectbox("الغرض", options=["الكل", *PURPOSES_INIT_FINAL], key="gr_init_purpose")
-    with c2:
-        banks = sorted({str(b) for b in init_df["البنك المصدر"].dropna().unique()})
-        bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_init_bank")
-    with c3:
-        search_q = st.text_input("بحث (الشركة / المشروع / رقم الخطاب)", key="gr_init_search")
-
-    work = init_df.copy()
-    if purpose_choice != "الكل":
-        work = work[work["الغرض من اصدار خطاب ضمان"].astype(str).str.strip() == purpose_choice]
-    if bank_choice != "الكل":
-        work = work[work["البنك المصدر"] == bank_choice]
-    if search_q and search_q.strip():
-        q = search_q.strip()
-        work = work[
-            work["companyname"].astype(str).str.contains(q, case=False, na=False, regex=False)
-            | work["اسم المشروع"].astype(str).str.contains(q, case=False, na=False, regex=False)
-            | work["رقم خطاب الضمان"].astype(str).str.contains(q, case=False, na=False, regex=False)
-        ]
-
-    if work.empty:
-        st.info("لا توجد خطابات تأمين مطابقة.")
-        return
-
-    disp, col_cfg = _format_table_for_display(work, COLS_S1, HEADERS_S1)
-    render_selectable_dataframe(disp, key="gr_init_final_tbl", column_config=col_cfg, hide_index=True)
-
-
-def _render_finished_and_alerts_tab(df_filtered: pd.DataFrame, finished_df: pd.DataFrame) -> None:
-    alerts_df = build_expiry_alerts(df_filtered)
-    if alerts_df.empty:
-        st.markdown(
-            '<div class="gr-alert-banner is-ok">✅ لا توجد خطابات منتهية أو قريبة من الانتهاء خلال الـ 90 يومًا القادمة.</div>',
-            unsafe_allow_html=True,
-        )
-    else:
-        expired_cnt = int((alerts_df["الأيام المتبقية"] < 0).sum())
-        urgent_cnt = int(((alerts_df["الأيام المتبقية"] >= 0) & (alerts_df["الأيام المتبقية"] <= 30)).sum())
-        upcoming_cnt = int((alerts_df["الأيام المتبقية"] > 30).sum())
-        st.markdown(
-            _flatten_html(
-                f'<div class="gr-alert-banner">⏰ رادار انتهاء الصلاحية: '
-                f'منتهي ({expired_cnt}) • عاجل خلال 30 يوم ({urgent_cnt}) • خلال 31–90 يوم ({upcoming_cnt})</div>'
-            ),
-            unsafe_allow_html=True,
-        )
-        with st.expander(f"عرض تنبيهات انتهاء الصلاحية ({len(alerts_df)})", expanded=True):
-            render_selectable_dataframe(alerts_df, key="guarantees_expiry_alerts_tbl", hide_index=True)
-
-    st.markdown('<h3 class="hsec">✅ الخطابات المنتهية (المغلقة بالكامل)</h3>', unsafe_allow_html=True)
-    if finished_df.empty:
-        st.info("لا توجد خطابات منتهية (مغلقة بالكامل) ضمن الفلاتر المحددة.")
-        return
-
-    c1, c2, c3 = st.columns([1.1, 1, 1.3], gap="small")
-    with c1:
-        fin_view = st.selectbox(
-            "طريقة العرض",
-            options=["ملخص لكل خطاب (الأوضح)", "تفاصيل كل الحركات"],
-            key="gr_fin_view_mode",
-        )
-    with c2:
-        banks = sorted({str(b) for b in finished_df["البنك المصدر"].dropna().unique()})
-        bank_choice = st.selectbox("البنك المصدر", options=["الكل", *banks], key="gr_fin_bank")
-    with c3:
-        search_q = st.text_input("بحث (الشركة / رقم الخطاب)", key="gr_fin_search")
-
-    work = finished_df.copy()
-    if bank_choice != "الكل":
-        work = work[work["البنك المصدر"] == bank_choice]
-    if search_q and search_q.strip():
-        q = search_q.strip()
-        work = work[
-            work["companyname"].astype(str).str.contains(q, case=False, na=False, regex=False)
-            | work["رقم خطاب الضمان"].astype(str).str.contains(q, case=False, na=False, regex=False)
-        ]
-
-    if work.empty:
-        st.info("لا توجد خطابات منتهية مطابقة.")
-        return
-
-    if fin_view == "ملخص لكل خطاب (الأوضح)":
-        summary_df = build_letter_summary_dataframe(work)
-        col_cfg = {"نسخة الضمان": st.column_config.LinkColumn(label="نسخة الضمان", display_text="🔗 فتح")}
-        render_selectable_dataframe(summary_df, key="gr_finished_summary_tbl", column_config=col_cfg, hide_index=True)
-    else:
-        work["الجهه المسند اليها"] = work["اسم المشروع"].fillna(work["companyname"]).fillna("-")
-        disp, col_cfg = _format_table_for_display(work, COLS_S2, HEADERS_S2)
-        render_selectable_dataframe(disp, key="gr_finished_tbl", column_config=col_cfg, hide_index=True)
+        disp, col_cfg = _format_table_for_display(work, init_cols, HEADERS_S1)
+        render_selectable_dataframe(disp, key="gr_init_final_tbl", column_config=col_cfg, hide_index=True)
 
 
 def _render_guarantee_type_editor(conn: Client, df_filtered: pd.DataFrame) -> None:
@@ -1830,9 +1986,9 @@ def render_guarantee_letters_report(
     *,
     date_from: Optional[date] = DEFAULT_START_DATE,
     date_to: Optional[date] = DEFAULT_END_DATE,
-    currency: Optional[str] = "EGP",
+    currency: Optional[str] = None,
 ) -> None:
-    """Render the dedicated Guarantee Letters report (خطابات الضمان)."""
+    """Render the dedicated Guarantee Letters report focused on Banks and Guarantee Types."""
     _inject_guarantees_css()
 
     if conn is None:
@@ -1852,13 +2008,13 @@ def render_guarantee_letters_report(
         include_custom_records=True,
     )
     if df_all_filtered.empty:
-        st.info("لا توجد خطابات ضمان ضمن الفترة المحددة.")
+        st.info("لا توجد خطابات ضمان.")
         return
 
     excel_bytes = build_guarantee_letters_excel_bytes(df_all_filtered)
     h_col1, h_col2 = st.columns([2.2, 1.1], gap="small")
     with h_col1:
-        st.markdown("<h2 style='text-align:right; margin:0;'>🛡️ تقرير خطابات الضمان</h2>", unsafe_allow_html=True)
+        st.markdown("<h2 style='text-align:right; margin:0;'>🛡️ خطابات الضمان — البنوك ونوع الضمان</h2>", unsafe_allow_html=True)
     with h_col2:
         if excel_bytes:
             st.download_button(
@@ -1871,29 +2027,15 @@ def render_guarantee_letters_report(
             )
 
     classified = classify_guarantees(df_all_filtered, currency=currency)
-    _render_letters_kpi_grid(classified, currency=currency)
+    _render_currency_overview_cards(classified)
+    _render_bank_exposure_cards(classified["active_letters"])
+    _render_letters_explorer(classified)
 
     df_view_scope = (
         df_all_filtered[df_all_filtered["عملة خطاب الضمان"] == currency].copy()
         if currency
         else df_all_filtered
     )
-
-    tab1, tab2, tab3 = st.tabs(
-        [
-            "📜 الخطابات السارية",
-            "🛡️ تأمين ابتدائي ونهائي",
-            "✅ المنتهية والتنبيهات",
-        ]
-    )
-
-    with tab1:
-        _render_active_letters_tab(classified["active_letters"])
-    with tab2:
-        _render_init_final_tab(classified["init_final"])
-    with tab3:
-        _render_finished_and_alerts_tab(df_view_scope, classified["finished_letters"])
-
     _render_guarantee_type_editor(conn, df_view_scope)
 
 
@@ -2030,7 +2172,7 @@ def render_guarantees_report(
     *,
     date_from: Optional[date] = DEFAULT_START_DATE,
     date_to: Optional[date] = DEFAULT_END_DATE,
-    currency: Optional[str] = "EGP",
+    currency: Optional[str] = None,
 ) -> None:
     """Backward-compatible entry point delegating to render_guarantee_letters_report."""
     render_guarantee_letters_report(

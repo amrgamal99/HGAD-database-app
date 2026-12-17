@@ -20,6 +20,7 @@ if str(PROJECT_SRC) not in sys.path:
 from reports.guarantees import (
     build_bank_summary,
     build_checks_bank_summary,
+    build_currency_type_summary,
     build_expiry_alerts,
     build_guarantee_checks_excel_bytes,
     build_guarantee_letters_excel_bytes,
@@ -156,13 +157,13 @@ class TestGuaranteesLogic(unittest.TestCase):
     def test_split_by_letter_remainder(self) -> None:
         df = pd.DataFrame(
             {
-                "رقم خطاب الضمان": ["L1", "L2", "L3"],
-                "قيمة خطاب الضمان الحالية": [1000.0, 1000.0, 1000.0],
-                "قيمه ما تم تخفيضه في خطاب ضمان": [996.0, 0.0, 900.0],
+                "رقم خطاب الضمان": ["L1", "L2", "L3", "L4"],
+                "قيمة خطاب الضمان الحالية": [1000.0, 1000.0, 1000.0, 0.0],
+                "قيمه ما تم تخفيضه في خطاب ضمان": [996.0, 0.0, 900.0, 0.0],
             }
         )
         active, finished = split_by_letter_remainder(df, tolerance=5.0)
-        self.assertEqual(finished["رقم خطاب الضمان"].tolist(), ["L1"])
+        self.assertEqual(finished["رقم خطاب الضمان"].tolist(), ["L1", "L4"])
         self.assertEqual(active["رقم خطاب الضمان"].tolist(), ["L2", "L3"])
 
     def test_prepare_classify_bank_summary_and_expiry_alerts(self) -> None:
@@ -187,6 +188,14 @@ class TestGuaranteesLogic(unittest.TestCase):
         self.assertEqual(bank_sum.loc[0, "البنك المصدر"], "NBE")
         self.assertAlmostEqual(bank_sum.loc[0, "صافي المتبقي"], 300000.0)
         self.assertAlmostEqual(bank_sum.loc[0, "تسهيلات"], 300000.0)
+        self.assertEqual(int(bank_sum.loc[0, "عدد Cash Cover"]), 0)
+        self.assertEqual(int(bank_sum.loc[0, "عدد تسهيلات"]), 1)
+
+        all_cls = classify_guarantees(df, currency=None)
+        cur_sum = build_currency_type_summary(all_cls)
+        self.assertEqual([c["currency"] for c in cur_sum], ["EGP", "USD"])
+        self.assertAlmostEqual(cur_sum[0]["facilities_remaining"], 300000.0)
+        self.assertAlmostEqual(cur_sum[1]["cash_cover_remaining"], 30000.0)
 
         alerts = build_expiry_alerts(df)
         # Should include LG-ACT-2 (expired -5d), LG-INIT-1 (+20d), LG-USD-5 (+60d), exclude LG-FIN-3 (+150d & finished)
@@ -280,6 +289,8 @@ class TestGuaranteesLogic(unittest.TestCase):
         self.assertAlmostEqual(summary.loc[0, "المتبقي"], 120000.0)
         self.assertAlmostEqual(summary.loc[0, "نسبة التخفيض %"], 20.0)
         self.assertEqual(summary.loc[0, "عدد الحركات"], 2)
+        self.assertNotIn("تاريخ الإصدار", summary.columns)
+        self.assertNotIn("تاريخ الانتهاء", summary.columns)
 
         egp_checks = classify_guarantees(df, currency="EGP")["checks"]
         chk_bank_sum = build_checks_bank_summary(egp_checks)
@@ -344,19 +355,18 @@ def _guarantees_apptest_harness(mode: str = "letters") -> None:
             date_to=date(2027, 1, 1),
         )
     else:
-        render_guarantee_letters_report(
-            FakeSupabase(),
-            date_from=date(2024, 1, 1),
-            date_to=date(2027, 1, 1),
-            currency="EGP",
-        )
+        render_guarantee_letters_report(FakeSupabase())
 
 
 class TestGuaranteesReportAppTest(unittest.TestCase):
     def test_render_guarantee_letters_report_renders_without_exception(self) -> None:
         at = AppTest.from_function(_guarantees_apptest_harness, kwargs={"mode": "letters"}).run(timeout=25)
         self.assertFalse(at.exception, f"Letters AppTest raised: {at.exception}")
-        self.assertEqual(len(at.tabs), 3)
+        self.assertEqual(len(at.tabs), 0)
+        rendered_md = " ".join(m.value for m in at.markdown)
+        self.assertNotIn("رادار انتهاء الصلاحية", rendered_md)
+        select_labels = [sb.label for sb in at.selectbox]
+        self.assertNotIn("العملة", select_labels)
 
     def test_render_guarantee_checks_report_renders_without_exception(self) -> None:
         at = AppTest.from_function(_guarantees_apptest_harness, kwargs={"mode": "checks"}).run(timeout=25)
