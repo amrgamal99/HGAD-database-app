@@ -73,6 +73,24 @@ class TestTopBarUILayout(unittest.TestCase):
         self.assertIn('initial_sidebar_state="collapsed"', src)
         self.assertIn("top-filter-card", src)
 
+    def test_hot_reload_signatures_and_guards(self) -> None:
+        import inspect
+        import components.filters as filters_mod
+        import reports.contract_values as contract_values_mod
+
+        self.assertIn(
+            "search_query",
+            inspect.signature(filters_mod.create_company_dropdown).parameters,
+        )
+        self.assertIn(
+            "show_date_filters",
+            inspect.signature(contract_values_mod.render_contract_values_report).parameters,
+        )
+        app_src = (PROJECT_SRC / "app.py").read_text(encoding="utf-8")
+        self.assertIn("importlib.reload(_filters_mod)", app_src)
+        self.assertIn("importlib.reload(_selectable_mod)", app_src)
+        self.assertIn("importlib.reload(_contract_values_mod)", app_src)
+
     def test_filter_controls_render_cleanly_in_apptest(self) -> None:
         at = AppTest.from_function(_filters_harness).run(timeout=20)
         self.assertFalse(at.exception, f"Filter harness raised: {at.exception}")

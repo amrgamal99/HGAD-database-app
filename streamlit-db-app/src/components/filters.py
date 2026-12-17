@@ -1,3 +1,4 @@
+import inspect
 import json
 import streamlit as st
 import streamlit.components.v1 as components
@@ -66,8 +67,9 @@ def _segmented_single(
             "default": last_val,
             "key": key,
             "help": help,
-            "width": "stretch",
         }
+        if "width" in inspect.signature(st.segmented_control).parameters:
+            kwargs["width"] = "stretch"
         if format_func is not None:
             kwargs["format_func"] = format_func
         selected = st.segmented_control(label, **kwargs)

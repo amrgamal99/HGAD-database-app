@@ -1,3 +1,5 @@
+import importlib
+import inspect
 import os
 import re
 import sys
@@ -47,17 +49,27 @@ from db.connection import (
     fetch_financial_flow_view,
     fetch_contract_summary_view,
 )
-from components.filters import (
-    create_factory_dropdown,
-    create_company_dropdown,
-    create_project_dropdown,
-    create_type_dropdown,
-    create_column_search,
-    create_primary_category_selector,
-    create_financial_report_selector,
-)
-from components.selectable_dataframe import render_selectable_dataframe
-from reports.contract_values import render_contract_values_report
+import components.filters as _filters_mod
+if "search_query" not in inspect.signature(_filters_mod.create_company_dropdown).parameters:
+    _filters_mod = importlib.reload(_filters_mod)
+
+create_factory_dropdown = _filters_mod.create_factory_dropdown
+create_company_dropdown = _filters_mod.create_company_dropdown
+create_project_dropdown = _filters_mod.create_project_dropdown
+create_type_dropdown = _filters_mod.create_type_dropdown
+create_column_search = _filters_mod.create_column_search
+create_primary_category_selector = _filters_mod.create_primary_category_selector
+create_financial_report_selector = _filters_mod.create_financial_report_selector
+
+import components.selectable_dataframe as _selectable_mod
+if hasattr(_selectable_mod, "_build_css") and "#217346" in _selectable_mod._build_css():
+    _selectable_mod = importlib.reload(_selectable_mod)
+render_selectable_dataframe = _selectable_mod.render_selectable_dataframe
+
+import reports.contract_values as _contract_values_mod
+if "show_date_filters" not in inspect.signature(_contract_values_mod.render_contract_values_report).parameters:
+    _contract_values_mod = importlib.reload(_contract_values_mod)
+render_contract_values_report = _contract_values_mod.render_contract_values_report
 from reports.invoices import render_invoices_report
 from reports.checks import (
     CHECK_DATE,
