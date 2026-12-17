@@ -502,8 +502,11 @@ def build_company_only_expenses_df(company_project_df: pd.DataFrame) -> pd.DataF
     return out.sort_values(COMPANY_GROUP_KEYS, ascending=True, na_position="last").reset_index(drop=True)
 
 
-def build_certificates_detail_df(datasets: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """Return all certificate rows sorted by factory -> company -> project -> issue date."""
+def build_certificates_detail_df(
+    datasets: dict[str, pd.DataFrame],
+    sort_mode: str = "default",
+) -> pd.DataFrame:
+    """Return all certificate rows sorted by factory/company/project or issue date."""
     certs = datasets.get("certificates", pd.DataFrame())
     if certs is None or certs.empty:
         return pd.DataFrame(columns=CERTIFICATE_DETAIL_COLUMNS)
@@ -514,9 +517,19 @@ def build_certificates_detail_df(datasets: dict[str, pd.DataFrame]) -> pd.DataFr
             work[col] = np.nan
 
     work["_issue_dt"] = pd.to_datetime(work["تاريخ الإصدار"], errors="coerce")
+    if sort_mode == "date_desc":
+        sort_cols = ["_issue_dt", "اسم المصنع", "اسم الشركة", "اسم المشروع"]
+        ascending = [False, True, True, True]
+    elif sort_mode == "date_asc":
+        sort_cols = ["_issue_dt", "اسم المصنع", "اسم الشركة", "اسم المشروع"]
+        ascending = [True, True, True, True]
+    else:
+        sort_cols = ["اسم المصنع", "اسم الشركة", "اسم المشروع", "_issue_dt"]
+        ascending = [True, True, True, True]
+
     work = work.sort_values(
-        ["اسم المصنع", "اسم الشركة", "اسم المشروع", "_issue_dt"],
-        ascending=[True, True, True, True],
+        sort_cols,
+        ascending=ascending,
         na_position="last",
     ).reset_index(drop=True)
 
@@ -805,9 +818,6 @@ def _render_kpi_cards(kpis: dict[str, Any]) -> None:
         ("إجمالي قيمة الشهادات", _format_kpi_amount(kpis["certificate_value_total"]), f"{kpis['certificates_count']:,} شهادة"),
         ("مصروفات تامينات اجتماعية", _format_kpi_amount(kpis["expenses_total"]), f"{kpis['projects_count']:,} مشروع"),
         ("مصروفات تامينات اجتماعية 2026", _format_kpi_amount(kpis["expenses_2026_total"]), "سنة 2026"),
-        ("خصم تأمينات بالمستخلصات", _format_kpi_amount(kpis["invoice_deductions_total"]), "إجمالي الفواتير"),
-        ("رد تامينات اجتماعيه (شيكات)", _format_kpi_amount(kpis["checks_refund_total"]), "شيكات التأمينات"),
-        ("المستحق صرفه من تامينات اجتماعيه", _format_kpi_amount(kpis["amount_due_total"]), "من ملخص العقود"),
     ]
     cards = "".join(
         f'<div class="si-kpi-card">'
@@ -911,9 +921,18 @@ def render_social_insurance_report(conn: Optional[Client]) -> None:
         only_with_link=only_links,
     )
 
+    sort_labels = {
+        "default": "المصنع ← الشركة ← المشروع ← تاريخ الإصدار",
+        "date_desc": "تاريخ الإصدار (الأحدث أولاً)",
+        "date_asc": "تاريخ الإصدار (الأقدم أولاً)",
+    }
+    active_sort = st.session_state.get("si_sort_mode", "default")
+    if active_sort not in sort_labels:
+        active_sort = "default"
+
     company_project_df = build_company_project_expenses_df(filtered)
     company_only_df = build_company_only_expenses_df(company_project_df)
-    certificates_df = build_certificates_detail_df(filtered)
+    certificates_df = build_certificates_detail_df(filtered, sort_mode=active_sort)
     checks_df = build_social_insurance_checks_df(filtered)
     kpis = compute_social_insurance_kpis(company_project_df, certificates_df)
 
@@ -946,33 +965,20 @@ def render_social_insurance_report(conn: Optional[Client]) -> None:
 
     _render_kpi_cards(kpis)
 
-    # 1. مصروفات التأمينات — كل شركة وكل مشروع
-    st.markdown('<h3 class="hsec">📊 مصروفات التأمينات — لكل شركة وكل مشروع</h3>', unsafe_allow_html=True)
-    if company_project_df.empty:
-        st.info("لا توجد بيانات مصروفات على مستوى المشاريع.")
-    else:
-        render_selectable_dataframe(
-            company_project_df,
-            key="si_company_project_tbl",
-            hide_index=True,
-        )
-
-    # 2. مصروفات التأمينات — كل شركة لوحدها
-    st.markdown('<h3 class="hsec">🏢 مصروفات التأمينات — لكل شركة لوحدها</h3>', unsafe_allow_html=True)
-    if company_only_df.empty:
-        st.info("لا توجد بيانات مجمعة للشركات.")
-    else:
-        render_selectable_dataframe(
-            company_only_df,
-            key="si_company_only_tbl",
-            hide_index=True,
-        )
-
-    # 3. كل الداتا مرتبة حسب المصنع ثم الشركة ثم المشروع
+    # كل بيانات شهادات التأمينات
     st.markdown(
-        '<h3 class="hsec">📋 كل بيانات شهادات التأمينات (مرتبة حسب المصنع والشركة والمشروع)</h3>',
+        '<h3 class="hsec">كل بيانات شهادات التأمينات</h3>',
         unsafe_allow_html=True,
     )
+    selected_sort = st.selectbox(
+        "ترتيب الجدول",
+        options=list(sort_labels.keys()),
+        format_func=lambda k: sort_labels[k],
+        key="si_sort_mode",
+    )
+    if selected_sort != active_sort:
+        certificates_df = build_certificates_detail_df(filtered, sort_mode=selected_sort)
+
     if certificates_df.empty:
         st.info("لا توجد شهادات تأمينات مطابقة.")
     else:

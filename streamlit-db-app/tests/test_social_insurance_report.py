@@ -287,6 +287,12 @@ class TestSocialInsuranceReport(unittest.TestCase):
         ds_file = prepare_social_insurance_datasets(raw, search_query="F-201", only_with_link=True)
         self.assertEqual(build_certificates_detail_df(ds_file)["رقم الملف"].tolist(), ["F-201"])
 
+        # Issue date sorting options
+        cert_desc = build_certificates_detail_df(ds, sort_mode="date_desc")
+        self.assertEqual(cert_desc["تاريخ الإصدار"].tolist(), ["2026-05-01", "2026-03-10", "2025-02-15"])
+        cert_asc = build_certificates_detail_df(ds, sort_mode="date_asc")
+        self.assertEqual(cert_asc["تاريخ الإصدار"].tolist(), ["2025-02-15", "2026-03-10", "2026-05-01"])
+
     def test_excel_export_is_rtl_numeric_with_links_and_nulls(self) -> None:
         ds = prepare_social_insurance_datasets(_sample_social_insurance_bundle())
         proj_df = build_company_project_expenses_df(ds)
@@ -326,7 +332,16 @@ class TestSocialInsuranceReport(unittest.TestCase):
         self.assertFalse(at.exception, f"Social insurance AppTest raised: {at.exception}")
         rendered_md = " ".join(m.value for m in at.markdown)
         self.assertIn("تقرير التأمينات الاجتماعية", rendered_md)
+        self.assertIn("كل بيانات شهادات التأمينات", rendered_md)
         self.assertIn("250,000.00", rendered_md)
+        self.assertNotIn("مصروفات التأمينات — لكل شركة لوحدها", rendered_md)
+        self.assertNotIn("مصروفات التأمينات — لكل شركة وكل مشروع", rendered_md)
+        self.assertNotIn("مرتبة حسب المصنع والشركة والمشروع", rendered_md)
+        self.assertNotIn("المستحق صرفه من تامينات اجتماعيه", rendered_md)
+        self.assertNotIn("رد تامينات اجتماعيه (شيكات)", rendered_md)
+        self.assertNotIn("خصم تأمينات بالمستخلصات", rendered_md)
+        select_labels = [sb.label for sb in at.selectbox]
+        self.assertIn("ترتيب الجدول", select_labels)
 
 
 if __name__ == "__main__":
