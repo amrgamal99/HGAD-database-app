@@ -44,13 +44,38 @@ try:
 except Exception:
     PILImage = None
 
-from db.connection import (
-    get_db_connection,
-    fetch_data,
-    fetch_company_factory_name,
-    fetch_financial_flow_view,
-    fetch_contract_summary_view,
-)
+import utils.money_format as _money_mod
+if (
+    not hasattr(_money_mod, "is_money_column")
+    or not hasattr(_money_mod, "parse_numeric_scalar")
+    or "رد تامينات اجتماعيه (شيكات)" not in getattr(_money_mod, "MONEY_COLUMNS", ())
+):
+    _money_mod = importlib.reload(_money_mod)
+EXCEL_MONEY_FORMAT = _money_mod.EXCEL_MONEY_FORMAT
+coerce_money_columns = _money_mod.coerce_money_columns
+format_money_text = _money_mod.format_money_text
+format_percentage_text = _money_mod.format_percentage_text
+is_money_column = _money_mod.is_money_column
+is_percentage_column = _money_mod.is_percentage_column
+parse_numeric_scalar = _money_mod.parse_numeric_scalar
+
+import db.connection as _conn_mod
+if (
+    not hasattr(_conn_mod, "fetch_company_factory_name")
+    or not hasattr(_conn_mod, "fetch_social_insurance_report_data")
+    or not hasattr(_conn_mod, "coerce_money_columns")
+):
+    _conn_mod = importlib.reload(_conn_mod)
+get_db_connection = _conn_mod.get_db_connection
+fetch_data = _conn_mod.fetch_data
+fetch_company_factory_name = _conn_mod.fetch_company_factory_name
+fetch_financial_flow_view = _conn_mod.fetch_financial_flow_view
+fetch_contract_summary_view = _conn_mod.fetch_contract_summary_view
+
+import utils.data_helpers as _data_helpers_mod
+if not hasattr(_data_helpers_mod, "coerce_money_columns"):
+    _data_helpers_mod = importlib.reload(_data_helpers_mod)
+
 import components.filters as _filters_mod
 if (
     "search_query" not in inspect.signature(_filters_mod.create_company_dropdown).parameters
@@ -69,17 +94,6 @@ create_column_search = _filters_mod.create_column_search
 create_primary_category_selector = _filters_mod.create_primary_category_selector
 create_financial_report_selector = _filters_mod.create_financial_report_selector
 
-import utils.money_format as _money_mod
-if not hasattr(_money_mod, "is_money_column") or not hasattr(_money_mod, "parse_numeric_scalar"):
-    _money_mod = importlib.reload(_money_mod)
-EXCEL_MONEY_FORMAT = _money_mod.EXCEL_MONEY_FORMAT
-coerce_money_columns = _money_mod.coerce_money_columns
-format_money_text = _money_mod.format_money_text
-format_percentage_text = _money_mod.format_percentage_text
-is_money_column = _money_mod.is_money_column
-is_percentage_column = _money_mod.is_percentage_column
-parse_numeric_scalar = _money_mod.parse_numeric_scalar
-
 import components.selectable_dataframe as _selectable_mod
 if (
     (hasattr(_selectable_mod, "_build_css") and "#217346" in _selectable_mod._build_css())
@@ -89,16 +103,25 @@ if (
 render_selectable_dataframe = _selectable_mod.render_selectable_dataframe
 
 import reports.contract_values as _contract_values_mod
-if "show_date_filters" not in inspect.signature(_contract_values_mod.render_contract_values_report).parameters:
+if (
+    "show_date_filters" not in inspect.signature(_contract_values_mod.render_contract_values_report).parameters
+    or not hasattr(_contract_values_mod, "EXCEL_MONEY_FORMAT")
+):
     _contract_values_mod = importlib.reload(_contract_values_mod)
 render_contract_values_report = _contract_values_mod.render_contract_values_report
-from reports.invoices import render_invoices_report
-from reports.checks import (
-    CHECK_DATE,
-    PURPOSE_FILTER_OPTIONS,
-    RECEIPT_DATE,
-    render_checks_report,
-)
+
+import reports.invoices as _invoices_mod
+if not hasattr(_invoices_mod, "EXCEL_MONEY_FORMAT"):
+    _invoices_mod = importlib.reload(_invoices_mod)
+render_invoices_report = _invoices_mod.render_invoices_report
+
+import reports.checks as _checks_mod
+if not hasattr(_checks_mod, "EXCEL_MONEY_FORMAT"):
+    _checks_mod = importlib.reload(_checks_mod)
+CHECK_DATE = _checks_mod.CHECK_DATE
+PURPOSE_FILTER_OPTIONS = _checks_mod.PURPOSE_FILTER_OPTIONS
+RECEIPT_DATE = _checks_mod.RECEIPT_DATE
+render_checks_report = _checks_mod.render_checks_report
 import reports.guarantees as _guarantees_mod
 if (
     not hasattr(_guarantees_mod, "render_guarantee_letters_report")

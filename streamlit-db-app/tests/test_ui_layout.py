@@ -117,6 +117,8 @@ class TestTopBarUILayout(unittest.TestCase):
         self.assertIn("guarantee_checks", filters_mod.FINANCIAL_REPORT_KEYS)
         self.assertIn("social_insurance", filters_mod.FINANCIAL_REPORT_KEYS)
         app_src = (PROJECT_SRC / "app.py").read_text(encoding="utf-8")
+        self.assertIn("importlib.reload(_money_mod)", app_src)
+        self.assertIn("importlib.reload(_conn_mod)", app_src)
         self.assertIn("importlib.reload(_filters_mod)", app_src)
         self.assertIn("importlib.reload(_selectable_mod)", app_src)
         self.assertIn("importlib.reload(_contract_values_mod)", app_src)
