@@ -47,6 +47,30 @@ def fetch_companies(supabase: Client, factory_name: Optional[str] = None) -> pd.
         df = df.sort_values("اسم الشركة", key=lambda s: s.str.lower())
     return df
 
+
+def fetch_company_factory_name(supabase: Client, company_name: str) -> Optional[str]:
+    """Fetch the factoryname for a given company from the company table."""
+    if supabase is None or not company_name:
+        return None
+    try:
+        resp = (
+            supabase.table("company")
+            .select("factoryname")
+            .eq("companyname", company_name)
+            .limit(1)
+            .execute()
+        )
+        rows = resp.data or []
+        if rows and isinstance(rows[0], dict):
+            raw = rows[0].get("factoryname")
+            if raw is not None and not (isinstance(raw, float) and pd.isna(raw)):
+                text = str(raw).replace("\u200f", "").replace("\u200e", "").strip()
+                if text and text.lower() not in {"none", "nan", "null"}:
+                    return text
+    except Exception:
+        pass
+    return None
+
 # المشاريع بحسب الشركة
 def fetch_projects_by_company(supabase: Client, company_name: str) -> pd.DataFrame:
     if not company_name:
@@ -533,3 +557,58 @@ def fetch_checks_report_data(
     except Exception as e:
         st.caption(f"⚠️ fetch_checks_report_data error: {e}")
         return pd.DataFrame()
+
+
+@st.cache_data(show_spinner=False)
+def fetch_social_insurance_report_data(_supabase: Client) -> Dict[str, pd.DataFrame]:
+    """Fetch social insurance certificates, contract summary metrics, invoice deductions, and refund checks."""
+    empty_bundle: Dict[str, pd.DataFrame] = {
+        "companies": pd.DataFrame(),
+        "contracts": pd.DataFrame(),
+        "certificates": pd.DataFrame(),
+        "contract_summary": pd.DataFrame(),
+        "invoices": pd.DataFrame(),
+        "checks": pd.DataFrame(),
+        "financial_flow": pd.DataFrame(),
+    }
+    if _supabase is None:
+        return empty_bundle
+
+    def _safe_fetch_df(table_name: str, select_expr: str, fallback_expr: Optional[str] = None) -> pd.DataFrame:
+        try:
+            resp = _supabase.table(table_name).select(select_expr).execute()
+            df_out = pd.DataFrame(resp.data or [])
+        except Exception:
+            if not fallback_expr:
+                return pd.DataFrame()
+            try:
+                resp = _supabase.table(table_name).select(fallback_expr).execute()
+                df_out = pd.DataFrame(resp.data or [])
+            except Exception:
+                return pd.DataFrame()
+        return coerce_money_columns(df_out) if not df_out.empty else df_out
+
+    return {
+        "companies": _safe_fetch_df("company", "companyid, companyname, factoryname", "*"),
+        "contracts": _safe_fetch_df("contract", 'contractid, companyid, "اسم المشروع"', "*"),
+        "certificates": _safe_fetch_df("social_insurance_certificate", "*"),
+        "contract_summary": _safe_fetch_df(
+            "v_contract_summary",
+            "*",
+            '"اسم المشروع","مصروفات تامينات اجتماعية","مصروفات تامينات اجتماعية 2026","المستحق صرفه من تامينات اجتماعيه"',
+        ),
+        "invoices": _safe_fetch_df(
+            "invoice",
+            'companyid, contractid, "تاريخ إصدار المستخلص", "تامينات اجتماعية"',
+            "*",
+        ),
+        "checks": _safe_fetch_df(
+            "checks",
+            'companyid, contractid, "رقم الشيك", "تاريخ الشيك", "تاريخ استلام شيك", "البنك", "قيمة الشيك", "الغرض من إصدار الشيك"',
+            "*",
+        ),
+        "financial_flow": _safe_fetch_df(
+            "v_financial_flow",
+            'companyid, contractid, "التاريخ", "نوع العملية", "تامينات اجتماعية", "قيمة الشيك", "الغرض من إصدار الشيك", "المستحق صرفه من تامينات اجتماعيه"',
+        ),
+    }

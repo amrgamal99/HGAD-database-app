@@ -47,6 +47,7 @@ except Exception:
 from db.connection import (
     get_db_connection,
     fetch_data,
+    fetch_company_factory_name,
     fetch_financial_flow_view,
     fetch_contract_summary_view,
 )
@@ -56,6 +57,7 @@ if (
     or not hasattr(_filters_mod, "FINANCIAL_REPORT_KEYS")
     or "guarantee_letters" not in _filters_mod.FINANCIAL_REPORT_KEYS
     or "guarantee_checks" not in _filters_mod.FINANCIAL_REPORT_KEYS
+    or "social_insurance" not in _filters_mod.FINANCIAL_REPORT_KEYS
 ):
     _filters_mod = importlib.reload(_filters_mod)
 
@@ -109,6 +111,11 @@ GUARANTEE_DEFAULT_START_DATE = _guarantees_mod.DEFAULT_START_DATE
 GUARANTEE_DEFAULT_END_DATE = _guarantees_mod.DEFAULT_END_DATE
 render_guarantee_letters_report = _guarantees_mod.render_guarantee_letters_report
 render_guarantee_checks_report = _guarantees_mod.render_guarantee_checks_report
+
+import reports.social_insurance as _social_insurance_mod
+if not hasattr(_social_insurance_mod, "render_social_insurance_report"):
+    _social_insurance_mod = importlib.reload(_social_insurance_mod)
+render_social_insurance_report = _social_insurance_mod.render_social_insurance_report
 
 # =========================================================
 # Paths / Assets
@@ -644,8 +651,16 @@ def _estimate_col_widths_chars(df: pd.DataFrame) -> List[float]:
 def _chars_to_pixels(chars: float) -> float:
     return chars * 7.2
 
-def _compose_title(company: str, project: str, data_type: str, dfrom, dto) -> str:
+def _compose_title(
+    company: str,
+    project: str,
+    data_type: str,
+    dfrom,
+    dto,
+    factory: Optional[str] = None,
+) -> str:
     parts = []
+    if factory:   parts.append(f"المصنع: {factory}")
     if company:   parts.append(f"الشركة: {company}")
     if project:   parts.append(f"المشروع: {project}")
     if data_type: parts.append(f"النوع: {data_type}")
@@ -1038,8 +1053,15 @@ def _format_numbers_for_display(df: pd.DataFrame, no_comma_cols: Optional[List[s
             out[c] = out[c].map(_fmt_integer)
     return out
 
-def compose_pdf_title(company: str, project: str, data_type: str, dfrom, dto) -> str:
-    return _compose_title(company, project, data_type, dfrom, dto)
+def compose_pdf_title(
+    company: str,
+    project: str,
+    data_type: str,
+    dfrom,
+    dto,
+    factory: Optional[str] = None,
+) -> str:
+    return _compose_title(company, project, data_type, dfrom, dto, factory=factory)
 
 def _shape(text: str) -> str:
     """Shape + bidi any string — always apply for best Arabic rendering.
@@ -1760,6 +1782,9 @@ def main() -> None:
                 date_to=sidebar_date_to,
             )
             return
+        if report_key == "social_insurance":
+            render_social_insurance_report(conn)
+            return
         return
 
     if not company_name or not project_name:
@@ -1770,8 +1795,10 @@ def main() -> None:
         st.info("لا توجد أنواع بيانات متاحة للشركة والمشروع المحددين.")
         return
 
+    resolved_factory_name = factory_name or fetch_company_factory_name(conn, company_name)
+
     chips = [
-        ("المصنع:", factory_name or "الكل"),
+        ("المصنع:", resolved_factory_name or "الكل"),
         ("الشركة:", company_name),
         ("المشروع:", project_name),
         ("القسم:", type_label or type_key),
@@ -1797,9 +1824,11 @@ def main() -> None:
             f"""
             <div class="fin-head">
                 <div class="line">
-                    <strong>الشركة:</strong> {company_name or '—'}
+                    <strong>المصنع:</strong> {html.escape(resolved_factory_name or '—')}
                     &nbsp;&nbsp;|&nbsp;&nbsp;
-                    <strong>المشروع:</strong> {project_name or '—'}
+                    <strong>الشركة:</strong> {html.escape(company_name or '—')}
+                    &nbsp;&nbsp;|&nbsp;&nbsp;
+                    <strong>المشروع:</strong> {html.escape(project_name or '—')}
                     &nbsp;&nbsp;|&nbsp;&nbsp;
                     <strong>تاريخ التعاقد:</strong> {_format_date_arabic(row.get("تاريخ التعاقد", "—"))}
                 </div>
@@ -1817,9 +1846,9 @@ def main() -> None:
 
         g_date_from = st.session_state.get("g_from")
         g_date_to = st.session_state.get("g_to")
-        title_summary = compose_pdf_title(company_name, project_name, "ملخص", g_date_from, g_date_to)
-        title_flow    = compose_pdf_title(company_name, project_name, "دفتر التدفق", g_date_from, g_date_to)
-        title_all     = compose_pdf_title(company_name, project_name, "ملخص + دفتر التدفق", g_date_from, g_date_to)
+        title_summary = compose_pdf_title(company_name, project_name, "ملخص", g_date_from, g_date_to, factory=resolved_factory_name)
+        title_flow    = compose_pdf_title(company_name, project_name, "دفتر التدفق", g_date_from, g_date_to, factory=resolved_factory_name)
+        title_all     = compose_pdf_title(company_name, project_name, "ملخص + دفتر التدفق", g_date_from, g_date_to, factory=resolved_factory_name)
 
         xlsx_sum = make_excel_bytes(df_summary, sheet_name="ملخص", title_line=title_summary, put_logo=False)
         pdf_sum = make_pdf_bytes(_format_numbers_for_display(df_summary), title_line=title_summary)
@@ -2008,7 +2037,7 @@ def main() -> None:
     if type_key not in {"contract", "guarantee"}:
         _render_dataframe_summary(df, title="ملخص للبيانات", data_type=type_key)
 
-    title_generic = compose_pdf_title(company_name, project_name, type_label, g_date_from, g_date_to)
+    title_generic = compose_pdf_title(company_name, project_name, type_label, g_date_from, g_date_to, factory=resolved_factory_name)
 
     st.markdown('<div class="export-section-title">تصدير البيانات</div>', unsafe_allow_html=True)
     xlsx_bytes = make_excel_bytes(df, sheet_name="البيانات", title_line=title_generic, put_logo=False)

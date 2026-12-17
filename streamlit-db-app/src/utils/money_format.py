@@ -81,6 +81,7 @@ MONEY_COLUMNS: tuple[str, ...] = (
     "تسهيلات",
     "حجم الأعمال",
     "الإجمالي",
+    "رد تامينات اجتماعيه (شيكات)",
 )
 
 _BIDI_AND_TATWEEL_RE = re.compile(r"[\u0640\u200c-\u200f\u202a-\u202e\ufeff]+")

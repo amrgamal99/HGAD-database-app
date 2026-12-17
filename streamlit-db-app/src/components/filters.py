@@ -362,6 +362,7 @@ FINANCIAL_REPORT_KEYS = (
     "checks",
     "guarantee_letters",
     "guarantee_checks",
+    "social_insurance",
 )
 
 
@@ -373,6 +374,7 @@ def create_financial_report_selector() -> Tuple[str, str]:
         "checks": "💳 التحويلات والشيكات",
         "guarantee_letters": "🛡️ خطابات الضمان",
         "guarantee_checks": "🏦 شيكات الضمان",
+        "social_insurance": "🏥 شهادة تامينات",
     }
     report_key = _segmented_single(
         "نوع التقرير المالي",
