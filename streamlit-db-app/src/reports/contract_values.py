@@ -289,8 +289,14 @@ MANUAL_CONTRACT_ENTRIES = [
         "قيمه التعاقد شامله الضريبه": "نعم", "الملاحظات": None, "company": None, "factoryname": "بدر", "companyname": "اتريم"
     },
     {
-        "contractid": 56, "companyid": 36, "اسم المشروع": "EASTSHIRE",
+        "contractid": 56, "companyid": 36, "اسم المشروع": "EASTSHIRE 1",
         "تاريخ التعاقد": "2025-10-22", "قيمة التعاقد": 528525,
+        "رابط نسخة العقد": None,
+        "قيمه التعاقد شامله الضريبه": "لا", "الملاحظات": None, "company": None, "factoryname": "النجمع", "companyname": "القمزي"
+    },
+    {
+        "contractid": 56, "companyid": 36, "اسم المشروع": "EASTSHIRE 3",
+        "تاريخ التعاقد": "2026-12-10", "قيمة التعاقد": 2484000,
         "رابط نسخة العقد": None,
         "قيمه التعاقد شامله الضريبه": "لا", "الملاحظات": None, "company": None, "factoryname": "النجمع", "companyname": "القمزي"
     },
