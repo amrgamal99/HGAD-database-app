@@ -295,12 +295,6 @@ MANUAL_CONTRACT_ENTRIES = [
         "قيمه التعاقد شامله الضريبه": "لا", "الملاحظات": None, "company": None, "factoryname": "النجمع", "companyname": "القمزي"
     },
     {
-        "contractid": 56, "companyid": 36, "اسم المشروع": "EASTSHIRE 3",
-        "تاريخ التعاقد": "2026-12-10", "قيمة التعاقد": 2484000,
-        "رابط نسخة العقد": None,
-        "قيمه التعاقد شامله الضريبه": "لا", "الملاحظات": None, "company": None, "factoryname": "النجمع", "companyname": "القمزي"
-    },
-    {
         "contractid": 21, "companyid": 12, "اسم المشروع": "VO1 عمارات حدائق نور",
         "تاريخ التعاقد": "2025-09-29", "قيمة التعاقد": 54017429,
         "رابط نسخة العقد": "https://drive.google.com/file/d/1CXnPwVop7UT_oQzLpTjd3kLNFJOGH6kP/view?usp=drive_link",
